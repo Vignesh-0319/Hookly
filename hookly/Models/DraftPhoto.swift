@@ -2,8 +2,8 @@ import Foundation
 
 struct PhotoBackground: Codable, Equatable {
     /// Packed 0xRRGGBB values in sRGB.
-    var startRGB: UInt32
-    var endRGB: UInt32
+    var startRGB: Int
+    var endRGB: Int
 }
 
 struct DraftPhoto: Identifiable, Codable, Equatable {
