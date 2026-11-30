@@ -1,25 +1,24 @@
 // Foundation provides UUID, the type we use to identify each seller.
 import Foundation
 
-// An enum limits the appearance setting to the choices Hookly supports.
-// String gives each choice a text value that Codable can save and read back.
+// Appearance choices shown in the Profile selector.
 enum ThemePreference: String, Codable {
-    case system // Follow the device's appearance.
-    case light  // Use light appearance.
-    case dark   // Use dark appearance.
+    case system
+    case light
+    case dark
 }
 
-// One profile holds one seller's preferences.
+// One profile holds the seller’s identity, appearance, and default advertising selections.
 // Identifiable exposes the id, Codable supports saving and loading,
 // and Equatable lets us compare two profiles by their stored values.
 struct UserProfile: Identifiable, Codable, Equatable {
-    let id: UUID                // Stays the same when the seller edits their profile.
-    var displayName: String     // The name shown on Home and Profile.
-    var theme: ThemePreference  // The seller can change this in Profile.
+    let id: UUID // Hookly’s stable ID for this seller.
+    let displayName: String // Name from sign-in, shown on Home and Profile.
+    var theme: ThemePreference // The seller can change this under Appearance.
     var defaultPageID: String?  // nil until the seller chooses a Facebook Page.
     var defaultAdAccountID: String? // nil until they choose an ad account.
 
-    // A new seller needs only a display name. Callers can also supply saved values.
+    // Supply the sign-in name and any saved advertising selections.
     init(
         id: UUID = UUID(),
         displayName: String,
@@ -33,5 +32,21 @@ struct UserProfile: Identifiable, Codable, Equatable {
         self.theme = theme
         self.defaultPageID = defaultPageID
         self.defaultAdAccountID = defaultAdAccountID
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, displayName, theme, defaultPageID, defaultAdAccountID
+    }
+
+    // Profiles saved while theme was absent should still open in System mode.
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            id: try values.decode(UUID.self, forKey: .id),
+            displayName: try values.decode(String.self, forKey: .displayName),
+            theme: try values.decodeIfPresent(ThemePreference.self, forKey: .theme) ?? .system,
+            defaultPageID: try values.decodeIfPresent(String.self, forKey: .defaultPageID),
+            defaultAdAccountID: try values.decodeIfPresent(String.self, forKey: .defaultAdAccountID)
+        )
     }
 }
