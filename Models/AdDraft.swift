@@ -38,6 +38,7 @@ struct AdDraft: Identifiable, Codable {
     var durationDays: Int?
     var pageID: String?
     var adAccountID: String?
+    var videoSettings: VideoSettings?
 
     init(id: UUID = UUID(), format: AdFormat = .singlePhoto) {
         self.id = id
