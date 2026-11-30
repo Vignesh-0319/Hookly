@@ -1,6 +1,6 @@
 import Foundation
 
-/// A reusable Discover example that sellers can use to start an ad.
+/// A Discover example with a script sellers can use in a video ad.
 struct InspirationAd: Identifiable, Codable, Equatable {
     enum Platform: String, Codable {
         case facebook
@@ -16,10 +16,15 @@ struct InspirationAd: Identifiable, Codable, Equatable {
     let previewMediaRef: String?
     let sourceURL: URL?
 
-    /// Starts a fresh draft with the suggested caption for “Use this idea”.
-    func makeDraft() -> AdDraft {
-        var draft = AdDraft()
-        draft.caption = suggestedCopy
-        return draft
+    /// Applies the script and returns the previous script for Undo.
+    /// Returns nil when the draft is not a dynamic video.
+    func applyScript(to draft: inout AdDraft) -> String? {
+        guard draft.format == .dynamicVideo else { return nil }
+
+        var settings = draft.videoSettings ?? VideoSettings()
+        let previousScript = settings.script
+        settings.script = suggestedCopy
+        draft.videoSettings = settings
+        return previousScript
     }
 }
