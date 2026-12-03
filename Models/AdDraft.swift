@@ -58,14 +58,11 @@ struct AdDraft: Identifiable, Codable {
         guard !photos.contains(where: { $0.id == photo.id || $0.imagePath == photo.imagePath })
         else { throw EditError.duplicatePhoto }
         guard photos.count < limit(for: format) else { throw EditError.photoLimit }
-        var appended = photo
-        appended.assignPosition(photos.count)
-        photos.append(appended)
+        photos.append(photo)
     }
 
     mutating func remove(photoID: UUID) {
         photos.removeAll { $0.id == photoID }
-        for index in photos.indices { photos[index].assignPosition(index) }
     }
 
     mutating func setBackground(_ background: PhotoBackground?, for photoID: UUID) throws {

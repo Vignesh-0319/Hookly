@@ -1,6 +1,5 @@
 import Foundation
 
-/// A Discover example with a script sellers can use in a video ad.
 struct InspirationAd: Identifiable, Codable, Equatable {
     enum Platform: String, Codable {
         case facebook
@@ -16,8 +15,6 @@ struct InspirationAd: Identifiable, Codable, Equatable {
     let previewMediaRef: String?
     let sourceURL: URL?
 
-    /// Applies the script and returns the previous script for Undo.
-    /// Returns nil when the draft is not a dynamic video.
     func applyScript(to draft: inout AdDraft) -> String? {
         guard draft.format == .dynamicVideo else { return nil }
 
