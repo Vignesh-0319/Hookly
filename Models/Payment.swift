@@ -27,6 +27,36 @@ struct Payment: Identifiable, Codable {
         self.createdAt = createdAt
     }
 
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        try self.init(
+            id: values.decode(UUID.self, forKey: .id),
+            campaignID: values.decode(UUID.self, forKey: .campaignID),
+            amountMinor: values.decode(Int.self, forKey: .amountMinor),
+            currencyCode: values.decode(String.self, forKey: .currencyCode),
+            createdAt: values.decode(Date.self, forKey: .createdAt)
+        )
+        let savedStatus = try values.decode(PaymentStatus.self, forKey: .status)
+        if savedStatus == .succeeded {
+            try recordSuccess(
+                providerRef: values.decode(String.self, forKey: .providerRef),
+                paidAt: values.decode(Date.self, forKey: .paidAt),
+                receiptRef: values.decodeIfPresent(String.self, forKey: .receiptRef)
+            )
+        } else {
+            for key in [CodingKeys.paidAt, .receiptRef] where values.contains(key) {
+                guard try values.decodeNil(forKey: key) else {
+                    throw DecodingError.dataCorruptedError(forKey: key, in: values,
+                        debugDescription: "Only a succeeded payment can have payment confirmation details.")
+                }
+            }
+            if let reference = try values.decodeIfPresent(String.self, forKey: .providerRef) {
+                try bindProviderReference(reference)
+            }
+            status = savedStatus
+        }
+    }
+
     mutating func recordFailure(providerRef: String? = nil) throws {
         if let providerRef = providerRef { try bindProviderReference(providerRef) }
         if status != .succeeded { status = .failed }

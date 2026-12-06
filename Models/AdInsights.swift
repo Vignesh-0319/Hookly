@@ -23,6 +23,21 @@ struct AdInsights: Codable, Equatable {
     let currencyCode: String
     let fetchedAt: Date
 
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        try self.init(
+            subject: values.decode(InsightsSubject.self, forKey: .subject),
+            periodStart: values.decode(Date.self, forKey: .periodStart),
+            periodEnd: values.decode(Date.self, forKey: .periodEnd),
+            impressions: values.decode(Int.self, forKey: .impressions),
+            reach: values.decodeIfPresent(Int.self, forKey: .reach),
+            linkClicks: values.decode(Int.self, forKey: .linkClicks),
+            spendMinor: values.decode(Int.self, forKey: .spendMinor),
+            currencyCode: values.decode(String.self, forKey: .currencyCode),
+            fetchedAt: values.decode(Date.self, forKey: .fetchedAt)
+        )
+    }
+
     var linkClickThroughRatePercent: Double? {
         guard impressions > 0 else { return nil }
         return Double(linkClicks) / Double(impressions) * 100

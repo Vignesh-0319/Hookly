@@ -31,18 +31,39 @@ struct AdDraft: Identifiable, Codable {
     let id: UUID
     private(set) var format: AdFormat
     private(set) var photos: [DraftPhoto] = []
+    var productName = ""
     var caption = ""
     var destination: AdDestination?
     var location: String?
     var dailyBudgetPaise: Int?
     var durationDays: Int?
     var pageID: String?
-    var adAccountID: String
+    var adAccountID = ""
     var videoSettings: VideoSettings?
 
     init(id: UUID = UUID(), format: AdFormat = .singlePhoto) {
         self.id = id
         self.format = format
+    }
+
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        try self.init(
+            id: values.decode(UUID.self, forKey: .id),
+            format: values.decode(AdFormat.self, forKey: .format)
+        )
+        for photo in try values.decode([DraftPhoto].self, forKey: .photos) {
+            try add(photo)
+        }
+        productName = try values.decodeIfPresent(String.self, forKey: .productName) ?? ""
+        caption = try values.decode(String.self, forKey: .caption)
+        destination = try values.decodeIfPresent(AdDestination.self, forKey: .destination)
+        location = try values.decodeIfPresent(String.self, forKey: .location)
+        dailyBudgetPaise = try values.decodeIfPresent(Int.self, forKey: .dailyBudgetPaise)
+        durationDays = try values.decodeIfPresent(Int.self, forKey: .durationDays)
+        pageID = try values.decodeIfPresent(String.self, forKey: .pageID)
+        adAccountID = try values.decodeIfPresent(String.self, forKey: .adAccountID) ?? ""
+        videoSettings = try values.decodeIfPresent(VideoSettings.self, forKey: .videoSettings)
     }
 
     private func limit(for format: AdFormat) -> Int {
