@@ -32,6 +32,10 @@ struct VideoSettings: Codable, Equatable {
 
     init() {}
 
+    mutating func invalidateRender() {
+        renderState = .idle
+    }
+
     mutating func beginRender() -> UUID {
         let requestID = UUID()
         renderState = .rendering(requestID: requestID)

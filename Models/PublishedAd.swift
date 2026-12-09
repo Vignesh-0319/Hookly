@@ -6,6 +6,8 @@ struct CreativeSnapshot: Codable {
     let destination: AdDestination
     let pageID: String
     let mediaReferences: [String]
+    // Older snapshots and rendered videos carry only media references.
+    private(set) var photos: [DraftPhoto]? = nil
 }
 
 enum ReviewStatus: String, Codable { case pending, approved, rejected }

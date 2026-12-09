@@ -23,12 +23,18 @@ final class AdComposerViewModel {
     init(draft: AdDraft = AdDraft(), saveDraft: @escaping (AdDraft) throws -> Void,
          loadDraft: @escaping (UUID) throws -> AdDraft,
          available: @escaping () -> Bool, generate: @escaping (String) async throws -> String) {
-        self.draft = draft
+        self.draft = Self.restored(draft)
         self.saveDraft = saveDraft
         self.loadDraft = loadDraft
         self.available = available
         self.generate = generate
         focusedPhotoID = draft.photos.first?.id
+    }
+
+    convenience init(draft: AdDraft = AdDraft(), service: DemoCampaignService,
+                     available: @escaping () -> Bool, generate: @escaping (String) async throws -> String) {
+        self.init(draft: draft, saveDraft: service.saveDraft, loadDraft: service.loadDraft,
+                  available: available, generate: generate)
     }
 
     var generatorAvailable: Bool { available() }
@@ -64,6 +70,11 @@ final class AdComposerViewModel {
         focusedPhotoID = photo.id
     }
 
+    func makeCover(_ id: UUID) throws {
+        try draft.makeCover(photoID: id)
+        focusedPhotoID = id
+    }
+
     func remove(_ id: UUID) {
         guard let index = draft.photos.firstIndex(where: { $0.id == id }) else { return }
         draft.remove(photoID: id)
@@ -82,12 +93,20 @@ final class AdComposerViewModel {
         try draft.applyBackgroundToAll(from: id)
     }
 
+    private static func restored(_ draft: AdDraft) -> AdDraft {
+        var draft = draft
+        if case .rendering = draft.videoSettings?.renderState {
+            draft.videoSettings?.invalidateRender()
+        }
+        return draft
+    }
+
     func save() throws { try saveDraft(draft) }
     func reopen(_ id: UUID) throws {
         let saved = try loadDraft(id)
         generationID = nil
         isGenerating = false
-        draft = saved
+        draft = Self.restored(saved)
         focusedPhotoID = saved.photos.first?.id
         message = nil
     }

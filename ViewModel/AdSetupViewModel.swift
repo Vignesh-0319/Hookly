@@ -4,10 +4,12 @@ import Observation
 @MainActor @Observable
 final class AdSetupViewModel {
     enum InputError: Error { case invalidDestination, unknownPage, draftChanged }
+    enum Sheet: CaseIterable { case account, destination, audience, budget }
     enum Target { case website, messages }
-    static let pages = [FacebookPage(id: "studio", name: "Studio Store"), FacebookPage(id: "campus", name: "Campus Goods")]
+    static let pages = [FacebookPage(id: "studio", name: "Your business"), FacebookPage(id: "campus", name: "Vignesh Store")]
     static let accounts = [
-        AdAccount(id: "demo-inr", name: "Studio INR", currencyCode: "INR", timeZoneID: "Asia/Kolkata", availability: .usable),
+        AdAccount(id: "demo-inr", name: "Your ad account (INR)", currencyCode: "INR", timeZoneID: "Asia/Kolkata", availability: .usable),
+        AdAccount(id: "demo-personal", name: "Personal ad account", currencyCode: "INR", timeZoneID: "Asia/Kolkata", availability: .usable),
         AdAccount(id: "demo-paused", name: "Paused account", currencyCode: "INR", timeZoneID: "Asia/Kolkata", availability: .unavailable)
     ]
     private let draftID: UUID
@@ -17,15 +19,19 @@ final class AdSetupViewModel {
     var target = Target.website
     var destination = ""
     var location: String
+    var ageRange: AdSet.AgeRange
+    var placements: AdSet.Placements
     var budget: String
     var days: String
 
-    init(draft: AdDraft, locale: Locale = .current) {
+    init(draft: AdDraft, profile: UserProfile? = nil, locale: Locale = .current) {
         draftID = draft.id
         decimalSeparator = locale.decimalSeparator ?? "."
-        pageID = draft.pageID ?? ""
-        accountID = draft.adAccountID
-        location = draft.location ?? ""
+        pageID = draft.pageID ?? profile?.defaultPageID ?? ""
+        accountID = draft.adAccountID.isEmpty ? profile?.defaultAdAccountID ?? "" : draft.adAccountID
+        location = draft.location ?? "Across India"
+        ageRange = draft.ageRange
+        placements = draft.placements
         days = draft.durationDays.map(String.init) ?? ""
         if let paise = draft.dailyBudgetPaise {
             let fraction = abs(paise % 100)
@@ -44,27 +50,50 @@ final class AdSetupViewModel {
         }
     }
 
-    func apply(to composer: AdComposerViewModel) throws {
-        guard composer.draft.id == draftID else { throw InputError.draftChanged }
-        guard Self.pages.contains(where: { $0.id == pageID }) else { throw InputError.unknownPage }
-        guard Self.accounts.contains(where: { $0.id == accountID && $0.isSelectable }) else {
+    static func validateAccount(pageID: String, accountID: String) throws {
+        guard pages.contains(where: { $0.id == pageID }) else { throw InputError.unknownPage }
+        guard accounts.contains(where: { $0.id == accountID && $0.isSelectable }) else {
             throw AdSet.SetupError.unavailableAccount
         }
-        let address = destination.trimmingCharacters(in: .whitespacesAndNewlines)
-        let result: AdDestination? = target == .website ? URL(string: address).map(AdDestination.website) : .messaging(inboxID: address)
-        guard let result, result.isValid else { throw InputError.invalidDestination }
-        let area = location.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !area.isEmpty else { throw AdSet.SetupError.missingLocation }
-        let paise = try budgetInPaise()
-        guard let duration = Int(days.trimmingCharacters(in: .whitespacesAndNewlines)), duration > 0 else {
-            throw AdSet.SetupError.invalidSchedule
+    }
+
+    func apply(_ sheet: Sheet, to composer: AdComposerViewModel) throws {
+        try apply([sheet], to: composer)
+    }
+
+    func apply(to composer: AdComposerViewModel) throws {
+        try apply(Sheet.allCases, to: composer)
+    }
+
+    private func apply(_ sheets: [Sheet], to composer: AdComposerViewModel) throws {
+        guard composer.draft.id == draftID else { throw InputError.draftChanged }
+        var draft = composer.draft
+        for sheet in sheets {
+            switch sheet {
+            case .account:
+                try Self.validateAccount(pageID: pageID, accountID: accountID)
+                draft.pageID = pageID
+                draft.adAccountID = accountID
+            case .destination:
+                let address = destination.trimmingCharacters(in: .whitespacesAndNewlines)
+                let result: AdDestination? = target == .website ? URL(string: address).map(AdDestination.website) : .messaging(inboxID: address)
+                guard let result, result.isValid else { throw InputError.invalidDestination }
+                draft.destination = result
+            case .audience:
+                let area = location.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !area.isEmpty else { throw AdSet.SetupError.missingLocation }
+                draft.location = area
+                draft.ageRange = ageRange
+                draft.placements = placements
+            case .budget:
+                let text = days.trimmingCharacters(in: .whitespacesAndNewlines)
+                let digits = text.hasPrefix("+") ? String(text.dropFirst()) : text
+                guard let duration = positiveDecimalInteger(digits) else { throw AdSet.SetupError.invalidSchedule }
+                draft.dailyBudgetPaise = try budgetInPaise()
+                draft.durationDays = duration
+            }
         }
-        composer.draft.pageID = pageID
-        composer.draft.adAccountID = accountID
-        composer.draft.destination = result
-        composer.draft.location = area
-        composer.draft.dailyBudgetPaise = paise
-        composer.draft.durationDays = duration
+        composer.draft = draft
     }
 
     private func budgetInPaise() throws -> Int {
@@ -76,14 +105,19 @@ final class AdSetupViewModel {
 
         // Assemble minor units directly so locale parsing cannot round or accept a partial input.
         let digits = parts[0] + fraction.padding(toLength: 2, withPad: "0", startingAt: 0)
+        guard let paise = positiveDecimalInteger(digits) else { throw AdSet.SetupError.invalidBudget }
+        return paise
+    }
+
+    private func positiveDecimalInteger(_ digits: String) -> Int? {
         var normalized = ""
         for scalar in digits.unicodeScalars {
             guard scalar.properties.numericType == .decimal, let digit = scalar.properties.numericValue else {
-                throw AdSet.SetupError.invalidBudget
+                return nil
             }
             normalized += String(Int(digit))
         }
-        guard let paise = Int(normalized), paise > 0 else { throw AdSet.SetupError.invalidBudget }
-        return paise
+        guard let value = Int(normalized), value > 0 else { return nil }
+        return value
     }
 }

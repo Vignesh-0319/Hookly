@@ -14,6 +14,52 @@ final class VideoEditorViewModel {
         set { composer.draft.videoSettings = newValue }
     }
 
+    enum Recording: Equatable { case idle, recording, review(String) }
+    private var recordingDraft: UUID?
+    private var recordingStep = Recording.idle
+    var recording: Recording { recordingDraft == composer.draft.id ? recordingStep : .idle }
+
+    func startRecording() {
+        guard composer.draft.format == .dynamicVideo else { return }
+        recordingDraft = composer.draft.id
+        recordingStep = .recording
+    }
+
+    func stopRecording() {
+        guard recording == .recording else { return }
+        recordingStep = .review("demo-recording-" + UUID().uuidString)
+    }
+
+    func useRecording() {
+        guard composer.draft.format == .dynamicVideo, case .review(let reference) = recording else { return }
+        settings.voice = .recorded(audioReference: reference)
+        cancelRecording()
+    }
+
+    func cancelRecording() {
+        recordingDraft = nil
+        recordingStep = .idle
+    }
+
+    private var replacement: (draftID: UUID, previous: String, applied: String)?
+    var canUndoScript: Bool {
+        guard let replacement else { return false }
+        return composer.draft.format == .dynamicVideo && replacement.draftID == composer.draft.id
+            && replacement.applied == settings.script
+    }
+
+    func applyInspiration(_ ad: InspirationAd) {
+        if let previous = ad.applyScript(to: &composer.draft) {
+            replacement = (composer.draft.id, previous, ad.suggestedCopy)
+        }
+    }
+
+    func undoScriptReplacement() {
+        guard canUndoScript, let replacement else { return }
+        settings.script = replacement.previous
+        self.replacement = nil
+    }
+
     func beginRender() -> UUID {
         settings.beginRender()
     }

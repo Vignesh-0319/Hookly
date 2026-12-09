@@ -19,6 +19,11 @@ struct AdInsights: Codable, Equatable {
     let impressions: Int
     let reach: Int?
     let linkClicks: Int
+    let conversationsStarted: Int?
+    var costPerConversationMinor: Double? {
+        guard let conversationsStarted, conversationsStarted > 0 else { return nil }
+        return Double(spendMinor) / Double(conversationsStarted)
+    }
     let spendMinor: Int
     let currencyCode: String
     let fetchedAt: Date
@@ -32,6 +37,7 @@ struct AdInsights: Codable, Equatable {
             impressions: values.decode(Int.self, forKey: .impressions),
             reach: values.decodeIfPresent(Int.self, forKey: .reach),
             linkClicks: values.decode(Int.self, forKey: .linkClicks),
+            conversationsStarted: values.decodeIfPresent(Int.self, forKey: .conversationsStarted),
             spendMinor: values.decode(Int.self, forKey: .spendMinor),
             currencyCode: values.decode(String.self, forKey: .currencyCode),
             fetchedAt: values.decode(Date.self, forKey: .fetchedAt)
@@ -44,10 +50,10 @@ struct AdInsights: Codable, Equatable {
     }
 
     init(subject: InsightsSubject, periodStart: Date, periodEnd: Date,
-         impressions: Int, reach: Int? = nil, linkClicks: Int, spendMinor: Int,
+         impressions: Int, reach: Int? = nil, linkClicks: Int, conversationsStarted: Int? = nil, spendMinor: Int,
          currencyCode: String, fetchedAt: Date = Date()) throws {
         guard periodEnd > periodStart else { throw ReportError.invalidPeriod }
-        guard impressions >= 0, (reach ?? 0) >= 0, linkClicks >= 0, spendMinor >= 0 else {
+        guard impressions >= 0, (reach ?? 0) >= 0, linkClicks >= 0, (conversationsStarted ?? 0) >= 0, spendMinor >= 0 else {
             throw ReportError.negativeMetric
         }
         let currency = currencyCode.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -59,6 +65,7 @@ struct AdInsights: Codable, Equatable {
         self.impressions = impressions
         self.reach = reach
         self.linkClicks = linkClicks
+        self.conversationsStarted = conversationsStarted
         self.spendMinor = spendMinor
         self.currencyCode = currency.uppercased()
         self.fetchedAt = fetchedAt

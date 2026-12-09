@@ -30,11 +30,15 @@ struct AdDraft: Identifiable, Codable {
 
     let id: UUID
     private(set) var format: AdFormat
-    private(set) var photos: [DraftPhoto] = []
+    private(set) var photos: [DraftPhoto] = [] {
+        didSet { if photos != oldValue { videoSettings?.invalidateRender() } }
+    }
     var productName = ""
     var caption = ""
     var destination: AdDestination?
     var location: String?
+    var ageRange: AdSet.AgeRange = .adults18Plus
+    var placements: AdSet.Placements = .automatic
     var dailyBudgetPaise: Int?
     var durationDays: Int?
     var pageID: String?
@@ -59,6 +63,8 @@ struct AdDraft: Identifiable, Codable {
         caption = try values.decode(String.self, forKey: .caption)
         destination = try values.decodeIfPresent(AdDestination.self, forKey: .destination)
         location = try values.decodeIfPresent(String.self, forKey: .location)
+        ageRange = try values.decodeIfPresent(AdSet.AgeRange.self, forKey: .ageRange) ?? .adults18Plus
+        placements = try values.decodeIfPresent(AdSet.Placements.self, forKey: .placements) ?? .automatic
         dailyBudgetPaise = try values.decodeIfPresent(Int.self, forKey: .dailyBudgetPaise)
         durationDays = try values.decodeIfPresent(Int.self, forKey: .durationDays)
         pageID = try values.decodeIfPresent(String.self, forKey: .pageID)
@@ -80,6 +86,13 @@ struct AdDraft: Identifiable, Codable {
         else { throw EditError.duplicatePhoto }
         guard photos.count < limit(for: format) else { throw EditError.photoLimit }
         photos.append(photo)
+    }
+
+    mutating func makeCover(photoID: UUID) throws {
+        guard let index = photos.firstIndex(where: { $0.id == photoID }) else { throw EditError.missingPhoto }
+        guard index > 0 else { return }
+        let cover = photos.remove(at: index)
+        photos.insert(cover, at: 0)
     }
 
     mutating func remove(photoID: UUID) {
