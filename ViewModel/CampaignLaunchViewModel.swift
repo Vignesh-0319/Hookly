@@ -76,8 +76,7 @@ final class DemoCampaignService {
         switch (record.managementStatus, action) {
         case (.paused, .activate), (.failed, .retry):
             if record.ad == nil {
-                let draft = try JSONDecoder().decode(AdDraft.self, from: record.reviewedDraft)
-                _ = try submit(draft)
+                _ = try submit(record, for: draftID)
                 return
             }
             updated.ad?.reviewStatus = .pending
@@ -159,8 +158,12 @@ final class DemoCampaignService {
     }
 
     func submit(_ draft: AdDraft) throws -> DemoLaunch {
-        guard var result = try launch(for: draft) else { throw Failure.checkoutRequired }
-        let id = draft.id
+        guard let record = try launch(for: draft) else { throw Failure.checkoutRequired }
+        return try submit(record, for: draft.id)
+    }
+
+    private func submit(_ record: DemoLaunch, for id: UUID) throws -> DemoLaunch {
+        var result = record
         if result.ad != nil { return result }
         if failNextSubmission {
             failNextSubmission = false
@@ -205,11 +208,10 @@ final class CampaignLaunchViewModel {
     func checkout() {
         checkoutFailure = nil
         do { result = try service.checkout(draft, card: sampleCard); message = nil }
-        catch let error as DemoCampaignService.Failure {
-            checkoutFailure = error
+        catch {
+            checkoutFailure = error as? DemoCampaignService.Failure
             message = error.localizedDescription
         }
-        catch { message = error.localizedDescription }
     }
     func submit() {
         do { result = try service.submit(draft); message = nil }

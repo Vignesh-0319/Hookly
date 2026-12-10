@@ -27,12 +27,10 @@ final class AppSessionViewModel {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        if let data = defaults.data(forKey: Key.activeSeller),
-           let seller = try? JSONDecoder().decode(UserProfile.self, from: data),
+        if let seller = storedSeller,
            seller.id.uuidString == defaults.string(forKey: Key.sellerID) {
             connection = Self.demoConnection(for: seller)
-            let savedProfile = try? ProfileViewModel(profile: seller, defaults: defaults).profile
-            route = .home(savedProfile ?? seller)
+            route = .home(savedProfile(for: seller))
         }
     }
 
@@ -84,16 +82,23 @@ final class AppSessionViewModel {
     }
 
     func returnHome() {
-        guard let data = defaults.data(forKey: Key.activeSeller),
-              let seller = try? JSONDecoder().decode(UserProfile.self, from: data) else {
+        guard let seller = storedSeller else {
             pendingLaunchID = nil
             connection = nil
             route = .signIn
             return
         }
         pendingLaunchID = nil
-        let profile = try? profileEditor(for: seller).profile
-        route = .home(profile ?? seller)
+        route = .home(savedProfile(for: seller))
+    }
+
+    private var storedSeller: UserProfile? {
+        guard let data = defaults.data(forKey: Key.activeSeller) else { return nil }
+        return try? JSONDecoder().decode(UserProfile.self, from: data)
+    }
+
+    private func savedProfile(for seller: UserProfile) -> UserProfile {
+        (try? profileEditor(for: seller).profile) ?? seller
     }
 
     func profileEditor(for seller: UserProfile) throws -> ProfileViewModel {
@@ -101,8 +106,8 @@ final class AppSessionViewModel {
     }
 
     func resetDemo() {
-        if let id = defaults.string(forKey: Key.sellerID) {
-            defaults.removeObject(forKey: "hookly.profile." + id)
+        if let id = defaults.string(forKey: Key.sellerID).flatMap(UUID.init(uuidString:)) {
+            defaults.removeObject(forKey: ProfileViewModel.storageKey(for: id))
         }
         defaults.removeObject(forKey: Key.sellerID)
         signOut()

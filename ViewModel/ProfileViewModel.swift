@@ -12,10 +12,14 @@ final class ProfileViewModel {
     var defaultPageID: String?
     var defaultAdAccountID: String?
 
+    static func storageKey(for sellerID: UUID) -> String {
+        "hookly.profile." + sellerID.uuidString
+    }
+
     init(profile initialProfile: UserProfile, defaults: UserDefaults = .standard, service: DemoCampaignService? = nil) throws {
         self.service = service
         self.defaults = defaults
-        let key = "hookly.profile." + initialProfile.id.uuidString
+        let key = Self.storageKey(for: initialProfile.id)
         self.key = key
         let profile: UserProfile
         if let data = defaults.data(forKey: key) {

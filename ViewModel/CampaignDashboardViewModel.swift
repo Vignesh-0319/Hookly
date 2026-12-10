@@ -23,13 +23,14 @@ final class CampaignDashboardViewModel {
         latestRequest = request
         state = .loading
 
+        let nextState: State
         do {
             let reports = try await fetch()
-            guard latestRequest == request else { return }
-            state = reports.isEmpty ? .empty : .populated(reports)
+            nextState = reports.isEmpty ? .empty : .populated(reports)
         } catch {
-            guard latestRequest == request else { return }
-            state = .failed
+            nextState = .failed
         }
+        guard latestRequest == request else { return }
+        state = nextState
     }
 }

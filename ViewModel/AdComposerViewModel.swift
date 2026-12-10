@@ -5,13 +5,12 @@ import Observation
 final class AdComposerViewModel {
     var draft: AdDraft {
         didSet {
-            if draft.caption != oldValue.caption || draft.productName != oldValue.productName {
+            if draft.id != oldValue.id || draft.caption != oldValue.caption || draft.productName != oldValue.productName {
                 generationID = nil
-                isGenerating = false
             }
         }
     }
-    private(set) var isGenerating = false
+    var isGenerating: Bool { generationID != nil }
     var message: String?
     var focusedPhotoID: UUID?
     private var generationID: UUID?
@@ -46,22 +45,20 @@ final class AdComposerViewModel {
         guard canGenerate else { return }
         let request = UUID()
         let input = name
-        let original = draft.caption
-        let id = draft.id
         generationID = request
-        isGenerating = true
         message = nil
-        defer { if generationID == request { isGenerating = false } }
-        func isCurrent() -> Bool {
-            generationID == request && id == draft.id && input == name && original == draft.caption && !Task.isCancelled
+        // An edit or reopen clears the request ID, so a late result cannot overwrite the draft.
+        defer {
+            if generationID == request { generationID = nil }
         }
         do {
             let value = try await generate(input).trimmingCharacters(in: .whitespacesAndNewlines)
-            guard isCurrent() else { return }
+            guard generationID == request, !Task.isCancelled else { return }
             if value.isEmpty { message = "No caption returned. Try again or write your own." }
             else { draft.caption = value }
         } catch {
-            if isCurrent() { message = "Couldn’t generate a caption. You can still write your own." }
+            guard generationID == request, !Task.isCancelled else { return }
+            message = "Couldn’t generate a caption. You can still write your own."
         }
     }
 
@@ -105,7 +102,6 @@ final class AdComposerViewModel {
     func reopen(_ id: UUID) throws {
         let saved = try loadDraft(id)
         generationID = nil
-        isGenerating = false
         draft = Self.restored(saved)
         focusedPhotoID = saved.photos.first?.id
         message = nil
