@@ -23,8 +23,10 @@ final class ProfileViewModel {
         self.key = key
         let profile: UserProfile
         if let data = defaults.data(forKey: key) {
-            profile = try JSONDecoder().decode(UserProfile.self, from: data)
-            guard profile.id == initialProfile.id else { throw CocoaError(.fileReadCorruptFile) }
+            let saved = try JSONDecoder().decode(UserProfile.self, from: data)
+            guard saved.id == initialProfile.id else { throw CocoaError(.fileReadCorruptFile) }
+            profile = UserProfile(id: saved.id, displayName: initialProfile.displayName, theme: saved.theme,
+                                  defaultPageID: saved.defaultPageID, defaultAdAccountID: saved.defaultAdAccountID)
         } else {
             profile = initialProfile
         }

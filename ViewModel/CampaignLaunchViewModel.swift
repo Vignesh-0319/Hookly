@@ -8,7 +8,7 @@ struct CampaignReport: Identifiable {
     var id: UUID { campaign.id }
 }
 
-struct DemoLaunch {
+struct DemoLaunch: Codable {
     fileprivate let reviewedDraft: Data
     var campaign: Campaign
     let adSet: AdSet
@@ -20,39 +20,93 @@ struct DemoLaunch {
 @MainActor @Observable
 final class DemoCampaignService {
     enum SampleCard { case approved, declined }
-    private(set) var drafts: [AdDraft] = []
-    private(set) var accountErrors: [AdDraft] = []
+    private struct State: Codable {
+        var drafts: [AdDraft] = []
+        var accountErrors: [AdDraft] = []
+        var launches: [UUID: DemoLaunch] = [:]
+    }
 
-    func saveDraft(_ draft: AdDraft) {
-        guard launches[draft.id] == nil else { return }
-        if let index = accountErrors.firstIndex(where: { $0.id == draft.id }) {
-            accountErrors[index] = draft
-        } else if let index = drafts.firstIndex(where: { $0.id == draft.id }) {
-            drafts[index] = draft
-        } else {
-            drafts.append(draft)
+    private let defaults: UserDefaults?
+    private var ownerID: UUID?
+    private var storageFailed = false
+    private var state = State()
+    var drafts: [AdDraft] { state.drafts }
+    var accountErrors: [AdDraft] { state.accountErrors }
+
+    init(defaults: UserDefaults? = nil) {
+        self.defaults = defaults
+        ownerID = defaults == nil ? UUID() : nil
+    }
+
+    private static func storageKey(for sellerID: UUID) -> String {
+        "hookly.demo.campaigns." + sellerID.uuidString
+    }
+
+    func selectSeller(_ sellerID: UUID?) {
+        guard sellerID != ownerID else { return }
+        ownerID = sellerID
+        state = State()
+        storageFailed = false
+        failNextSubmission = false
+        guard let sellerID, let data = defaults?.data(forKey: Self.storageKey(for: sellerID)) else { return }
+        do {
+            state = try JSONDecoder().decode(State.self, from: data)
+        } catch {
+            storageFailed = true
+        }
+    }
+
+    private func update(_ edit: (inout State) -> Void) throws {
+        guard let ownerID else { throw Failure.sellerRequired }
+        guard !storageFailed else { throw CocoaError(.fileReadCorruptFile) }
+        var updated = state
+        edit(&updated)
+        if let defaults {
+            let data = try JSONEncoder().encode(updated)
+            defaults.set(data, forKey: Self.storageKey(for: ownerID))
+        }
+        state = updated
+    }
+
+    func saveDraft(_ draft: AdDraft) throws {
+        if try launch(for: draft) != nil { return }
+        try update { state in
+            if let index = state.accountErrors.firstIndex(where: { $0.id == draft.id }) {
+                state.accountErrors[index] = draft
+            } else if let index = state.drafts.firstIndex(where: { $0.id == draft.id }) {
+                state.drafts[index] = draft
+            } else {
+                state.drafts.append(draft)
+            }
         }
     }
 
     func loadDraft(_ id: UUID) throws -> AdDraft {
+        guard !storageFailed else { throw CocoaError(.fileReadCorruptFile) }
+        if let launch = state.launches[id] {
+            return try JSONDecoder().decode(AdDraft.self, from: launch.reviewedDraft)
+        }
         guard let draft = (accountErrors + drafts).first(where: { $0.id == id }) else {
             throw CocoaError(.fileNoSuchFile)
         }
         return draft
     }
 
-    func reset() {
-        drafts.removeAll()
-        accountErrors.removeAll()
-        launches.removeAll()
-        failNextSubmission = false
+    func reset(sellerID: UUID) {
+        defaults?.removeObject(forKey: Self.storageKey(for: sellerID))
+        if ownerID == sellerID {
+            state = State()
+            storageFailed = false
+            failNextSubmission = false
+        }
     }
 
     enum Failure: LocalizedError {
-        case cardDeclined, accountRequired, invalidDraft, changedDraft, renderRequired, checkoutRequired, submissionFailed
+        case cardDeclined, accountRequired, invalidDraft, changedDraft, renderRequired, checkoutRequired, submissionFailed, sellerRequired
 
         var errorDescription: String? {
             switch self {
+            case .sellerRequired: return "Sign in before changing drafts or campaigns."
             case .cardDeclined: return "This sample card was declined. Choose another card and try again."
             case .accountRequired: return "Choose a connected Page and ad account. No payment was taken."
             case .invalidDraft: return "Check the ad setup, budget and duration before checkout."
@@ -63,13 +117,12 @@ final class DemoCampaignService {
             }
         }
     }
-    private var launches: [UUID: DemoLaunch] = [:]
     var campaignRecords: [DemoLaunch] {
-        launches.values.sorted { $0.campaign.createdAt > $1.campaign.createdAt }
+        state.launches.values.sorted { $0.campaign.createdAt > $1.campaign.createdAt }
     }
 
     func perform(_ action: CampaignManagementViewModel.Action, campaignID: UUID) throws {
-        guard let (draftID, record) = launches.first(where: { $0.value.campaign.id == campaignID }) else {
+        guard let (draftID, record) = state.launches.first(where: { $0.value.campaign.id == campaignID }) else {
             throw CampaignManagementViewModel.ActionError.campaignMissing
         }
         var updated = record
@@ -92,10 +145,9 @@ final class DemoCampaignService {
         default:
             throw CampaignManagementViewModel.ActionError.invalidTransition
         }
-        launches[draftID] = updated
+        try update { $0.launches[draftID] = updated }
     }
 
-    private let ownerID = UUID()
     var failNextSubmission = false
 
     private func snapshot(_ draft: AdDraft) throws -> Data {
@@ -105,18 +157,22 @@ final class DemoCampaignService {
     }
 
     func launch(for draft: AdDraft) throws -> DemoLaunch? {
-        guard let existing = launches[draft.id] else { return nil }
+        guard !storageFailed else { throw CocoaError(.fileReadCorruptFile) }
+        guard let existing = state.launches[draft.id] else { return nil }
         guard try snapshot(draft) == existing.reviewedDraft else { throw Failure.changedDraft }
         return existing
     }
 
     func checkout(_ draft: AdDraft, card: SampleCard = .approved) throws -> DemoLaunch {
+        guard let ownerID else { throw Failure.sellerRequired }
         if let existing = try launch(for: draft) { return existing }
         guard let page = draft.pageID, AdSetupViewModel.pages.contains(where: { $0.id == page }),
               let account = AdSetupViewModel.accounts.first(where: { $0.id == draft.adAccountID && $0.isSelectable }) else {
-            drafts.removeAll { $0.id == draft.id }
-            accountErrors.removeAll { $0.id == draft.id }
-            accountErrors.append(draft)
+            try update { state in
+                state.drafts.removeAll { $0.id == draft.id }
+                state.accountErrors.removeAll { $0.id == draft.id }
+                state.accountErrors.append(draft)
+            }
             throw Failure.accountRequired
         }
         guard draft.canPreview, let budget = draft.dailyBudgetPaise, let days = draft.durationDays,
@@ -145,15 +201,20 @@ final class DemoCampaignService {
                                         photos: draft.format == .dynamicVideo ? nil : draft.photos)
         var payment = try Payment(campaignID: campaign.id, amountMinor: total, currencyCode: account.currencyCode)
         guard card == .approved else {
-            accountErrors.removeAll { $0.id == draft.id }
-            saveDraft(draft)
+            try update { state in
+                state.accountErrors.removeAll { $0.id == draft.id }
+                state.drafts.removeAll { $0.id == draft.id }
+                state.drafts.append(draft)
+            }
             throw Failure.cardDeclined
         }
         try payment.recordSuccess(providerRef: "demo-" + payment.id.uuidString, paidAt: start)
         let result = DemoLaunch(reviewedDraft: try snapshot(draft), campaign: campaign, adSet: adSet, creative: creative, payment: payment)
-        drafts.removeAll { $0.id == draft.id }
-        accountErrors.removeAll { $0.id == draft.id }
-        launches[draft.id] = result
+        try update { state in
+            state.drafts.removeAll { $0.id == draft.id }
+            state.accountErrors.removeAll { $0.id == draft.id }
+            state.launches[draft.id] = result
+        }
         return result
     }
 
@@ -166,14 +227,14 @@ final class DemoCampaignService {
         var result = record
         if result.ad != nil { return result }
         if failNextSubmission {
-            failNextSubmission = false
             result.campaign.status = .failed
-            launches[id] = result
+            try update { $0.launches[id] = result }
+            failNextSubmission = false
             throw Failure.submissionFailed
         }
         result.campaign.status = .creating
         result.ad = PublishedAd(adSetID: result.adSet.id, sourceDraftID: id, creative: result.creative)
-        launches[id] = result
+        try update { $0.launches[id] = result }
         return result
     }
 

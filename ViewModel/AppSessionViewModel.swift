@@ -21,14 +21,16 @@ final class AppSessionViewModel {
 
     private(set) var connection: MetaConnection?
     private var pendingLaunchID: UUID?
-    let campaigns = DemoCampaignService()
+    let campaigns: DemoCampaignService
     private let defaults: UserDefaults
     private(set) var route: Route = .signIn
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
+        campaigns = DemoCampaignService(defaults: defaults)
         if let seller = storedSeller,
            seller.id.uuidString == defaults.string(forKey: Key.sellerID) {
+            campaigns.selectSeller(seller.id)
             connection = Self.demoConnection(for: seller)
             route = .home(savedProfile(for: seller))
         }
@@ -71,6 +73,7 @@ final class AppSessionViewModel {
         let data = try JSONEncoder().encode(profile)
         defaults.set(profile.id.uuidString, forKey: Key.sellerID)
         defaults.set(data, forKey: Key.activeSeller)
+        campaigns.selectSeller(profile.id)
         if let id = pendingLaunchID {
             composer?.draft.pageID = pageID
             composer?.draft.adAccountID = accountID
@@ -108,13 +111,14 @@ final class AppSessionViewModel {
     func resetDemo() {
         if let id = defaults.string(forKey: Key.sellerID).flatMap(UUID.init(uuidString:)) {
             defaults.removeObject(forKey: ProfileViewModel.storageKey(for: id))
+            campaigns.reset(sellerID: id)
         }
         defaults.removeObject(forKey: Key.sellerID)
         signOut()
     }
 
     func signOut() {
-        campaigns.reset()
+        campaigns.selectSeller(nil)
         connection = nil
         pendingLaunchID = nil
         defaults.removeObject(forKey: Key.activeSeller)

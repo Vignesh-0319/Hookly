@@ -35,6 +35,10 @@ struct FigmaFlowTests {
         try composer.add(DraftPhoto(imagePath: "hoodie.jpg"))
         try composer.save()
         #expect(management.visibleDrafts.count == 1)
+        let restored = AppSessionViewModel(defaults: defaults)
+        let restoredDraft = try restored.campaigns.loadDraft(composer.draft.id)
+        #expect(restoredDraft.photos.map(\.id) == composer.draft.photos.map(\.id))
+        #expect(restoredDraft.dailyBudgetPaise == 1250)
         let unpaid = CampaignLaunchViewModel(draft: composer.draft, service: service)
         unpaid.checkout()
         #expect(unpaid.checkoutFailure == .accountRequired && profile.latestReceipt == nil)
@@ -51,6 +55,14 @@ struct FigmaFlowTests {
         launch.sampleCard = .approved
         launch.checkout()
         let paid = try #require(launch.result)
+        #expect(paid.campaign.ownerID == seller.id)
+        let restoredPaid = AppSessionViewModel(defaults: defaults)
+        #expect(try restoredPaid.campaigns.checkout(composer.draft).payment.id == paid.payment.id)
+        let paidCaption = composer.draft.caption
+        composer.draft.caption = "New caption after checkout"
+        #expect(throws: DemoCampaignService.Failure.changedDraft) { try composer.save() }
+        try composer.reopen(composer.draft.id)
+        #expect(composer.draft.caption == paidCaption)
         #expect(paid.adSet.ageRange == .ages25To44 && paid.adSet.placements == .storiesAndReels)
         #expect(paid.payment.amountMinor == 3750 && management.visibleDrafts.isEmpty)
         #expect(profile.latestReceipt?.payment.id == paid.payment.id)
@@ -68,6 +80,42 @@ struct FigmaFlowTests {
         #expect(profile.latestReceipt == nil && session.route == .signIn)
         #expect(AppSessionViewModel(defaults: defaults).route == .signIn)
         #expect(try session.profileEditor(for: seller).defaultPageID == seller.defaultPageID)
+        let resetSession = AppSessionViewModel(defaults: defaults)
+        resetSession.campaigns.selectSeller(seller.id)
+        #expect(resetSession.campaigns.campaignRecords.isEmpty)
+        #expect(resetSession.campaigns.drafts.isEmpty)
+    }
+
+    @Test func signingInAgainKeepsPreferencesAndUsesFreshName() throws {
+        let suite = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let session = AppSessionViewModel(defaults: defaults)
+        func signIn(_ name: String) throws -> UserProfile {
+            try session.signInForDemo(displayName: name)
+            session.confirmFacebookConnection()
+            try session.chooseAccount(pageID: "studio", accountID: "demo-inr")
+            guard case .home(let seller) = session.route else {
+                throw CocoaError(.fileReadUnknown)
+            }
+            return seller
+        }
+
+        let original = try signIn("Original")
+        let editor = try session.profileEditor(for: original)
+        editor.theme = .dark
+        try editor.save()
+        let draft = AdDraft()
+        try session.campaigns.saveDraft(draft)
+        session.signOut()
+        #expect(session.campaigns.drafts.isEmpty)
+
+        let renamed = try signIn("Updated")
+        #expect(renamed.id == original.id)
+        #expect(renamed.displayName == "Updated")
+        #expect(renamed.theme == .dark)
+        #expect(try session.campaigns.loadDraft(draft.id).id == draft.id)
+        #expect(AppSessionViewModel(defaults: defaults).route == .home(renamed))
     }
 
     @Test func coverDiscoveryRecordingAndUndo() throws {
