@@ -21,7 +21,7 @@ final class ProfileViewModel {
         self.defaults = defaults
         let key = Self.storageKey(for: initialProfile.id)
         self.key = key
-        let profile: UserProfile
+        var profile: UserProfile
         if let data = defaults.data(forKey: key) {
             let saved = try JSONDecoder().decode(UserProfile.self, from: data)
             guard saved.id == initialProfile.id else { throw CocoaError(.fileReadCorruptFile) }
@@ -30,6 +30,7 @@ final class ProfileViewModel {
         } else {
             profile = initialProfile
         }
+        profile.facebookPictureURL = initialProfile.facebookPictureURL
         self.profile = profile
         theme = profile.theme
         defaultPageID = profile.defaultPageID

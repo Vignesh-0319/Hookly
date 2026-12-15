@@ -11,7 +11,7 @@ let package = Package(
         .target(
             name: "Hookly",
             path: ".",
-            exclude: ["Tests"],
+            exclude: ["Tests", "HooklyApp", "Hookly.xcodeproj"],
             sources: ["Models", "ViewModel"]
         ),
         .testTarget(name: "HooklyTests", dependencies: ["Hookly"], path: "Tests")

@@ -6,12 +6,8 @@ final class AdSetupViewModel {
     enum InputError: Error { case invalidDestination, unknownPage, draftChanged }
     enum Sheet: CaseIterable { case account, destination, audience, budget }
     enum Target { case website, messages }
-    static let pages = [FacebookPage(id: "studio", name: "Your business"), FacebookPage(id: "campus", name: "Vignesh Store")]
-    static let accounts = [
-        AdAccount(id: "demo-inr", name: "Your ad account (INR)", currencyCode: "INR", timeZoneID: "Asia/Kolkata", availability: .usable),
-        AdAccount(id: "demo-personal", name: "Personal ad account", currencyCode: "INR", timeZoneID: "Asia/Kolkata", availability: .usable),
-        AdAccount(id: "demo-paused", name: "Paused account", currencyCode: "INR", timeZoneID: "Asia/Kolkata", availability: .unavailable)
-    ]
+    static let pages = DemoAccountCatalog.pages
+    static let accounts = DemoAccountCatalog.accounts
     private let draftID: UUID
     private let decimalSeparator: String
     var pageID: String
@@ -52,7 +48,7 @@ final class AdSetupViewModel {
 
     static func validateAccount(pageID: String, accountID: String) throws {
         guard pages.contains(where: { $0.id == pageID }) else { throw InputError.unknownPage }
-        guard accounts.contains(where: { $0.id == accountID && $0.isSelectable }) else {
+        guard DemoAccountCatalog.selectableAccount(pageID: pageID, accountID: accountID) != nil else {
             throw AdSet.SetupError.unavailableAccount
         }
     }
@@ -119,5 +115,26 @@ final class AdSetupViewModel {
         }
         guard let value = Int(normalized), value > 0 else { return nil }
         return value
+    }
+}
+
+extension AdSetupViewModel {
+    var inputs: [String] {
+        [pageID, accountID, target == .website ? "website" : "messages", destination,
+         location, ageRange.rawValue, placements.rawValue, budget, days]
+    }
+    func syncDraft(in composer: AdComposerViewModel) {
+        guard composer.draft.id == draftID else { return }
+        for sheet in AdSetupViewModel.Sheet.allCases {
+            do { try apply(sheet, to: composer) }
+            catch {
+                switch sheet {
+                case .account: composer.draft.pageID = nil; composer.draft.adAccountID = ""
+                case .destination: composer.draft.destination = nil
+                case .audience: composer.draft.location = nil
+                case .budget: composer.draft.dailyBudgetPaise = nil; composer.draft.durationDays = nil
+                }
+            }
+        }
     }
 }

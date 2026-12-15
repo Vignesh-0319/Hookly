@@ -72,8 +72,13 @@ final class DemoCampaignService {
         if try launch(for: draft) != nil { return }
         try update { state in
             if let index = state.accountErrors.firstIndex(where: { $0.id == draft.id }) {
-                state.accountErrors[index] = draft
-            } else if let index = state.drafts.firstIndex(where: { $0.id == draft.id }) {
+                guard draft.selectedAccount != nil else {
+                    state.accountErrors[index] = draft
+                    return
+                }
+                state.accountErrors.remove(at: index)
+            }
+            if let index = state.drafts.firstIndex(where: { $0.id == draft.id }) {
                 state.drafts[index] = draft
             } else {
                 state.drafts.append(draft)
@@ -166,8 +171,7 @@ final class DemoCampaignService {
     func checkout(_ draft: AdDraft, card: SampleCard = .approved) throws -> DemoLaunch {
         guard let ownerID else { throw Failure.sellerRequired }
         if let existing = try launch(for: draft) { return existing }
-        guard let page = draft.pageID, AdSetupViewModel.pages.contains(where: { $0.id == page }),
-              let account = AdSetupViewModel.accounts.first(where: { $0.id == draft.adAccountID && $0.isSelectable }) else {
+        guard let page = draft.pageID, let account = draft.selectedAccount else {
             try update { state in
                 state.drafts.removeAll { $0.id == draft.id }
                 state.accountErrors.removeAll { $0.id == draft.id }
@@ -175,7 +179,7 @@ final class DemoCampaignService {
             }
             throw Failure.accountRequired
         }
-        guard draft.canPreview, let budget = draft.dailyBudgetPaise, let days = draft.durationDays,
+        guard draft.setupComplete, let budget = draft.dailyBudgetPaise, let days = draft.durationDays,
               let location = draft.location, let destination = draft.destination
         else { throw Failure.invalidDraft }
         let (total, overflow) = budget.multipliedReportingOverflow(by: days)
@@ -254,13 +258,13 @@ final class DemoCampaignService {
 final class CampaignLaunchViewModel {
     private let service: DemoCampaignService
     let draft: AdDraft
-    private(set) var result: DemoLaunch?
+    var result: DemoLaunch? { try? service.launch(for: draft) }
     private(set) var message: String?
 
     init(draft: AdDraft, service: DemoCampaignService) {
         self.draft = draft
         self.service = service
-        do { result = try service.launch(for: draft) }
+        do { _ = try service.launch(for: draft) }
         catch { message = error.localizedDescription }
     }
     var sampleCard = DemoCampaignService.SampleCard.approved
@@ -268,14 +272,14 @@ final class CampaignLaunchViewModel {
 
     func checkout() {
         checkoutFailure = nil
-        do { result = try service.checkout(draft, card: sampleCard); message = nil }
+        do { _ = try service.checkout(draft, card: sampleCard); message = nil }
         catch {
             checkoutFailure = error as? DemoCampaignService.Failure
             message = error.localizedDescription
         }
     }
     func submit() {
-        do { result = try service.submit(draft); message = nil }
+        do { _ = try service.submit(draft); message = nil }
         catch { message = error.localizedDescription }
     }
 }

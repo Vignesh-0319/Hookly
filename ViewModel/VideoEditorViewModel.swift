@@ -14,6 +14,12 @@ final class VideoEditorViewModel {
         set { composer.draft.videoSettings = newValue }
     }
 
+    let tracks = MusicTrack.samples
+    var selectedTrack: MusicTrack? {
+        get { tracks.first { $0.id == settings.musicTrackID } }
+        set { settings.musicTrackID = newValue?.id }
+    }
+
     enum Recording: Equatable { case idle, recording, review(String) }
     private var recordingDraft: UUID?
     private var recordingStep = Recording.idle
