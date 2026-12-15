@@ -85,6 +85,8 @@ struct FigmaFlowTests {
         session.confirmFacebookConnection()
         try session.chooseAccount(pageID: "campus", accountID: "demo-personal", composer: composer)
         #expect(session.route == .resumeLaunch(composer.draft.id))
+        #expect(session.resumedDraft?.pageID == "campus")
+        #expect(session.resumedDraft?.adAccountID == "demo-personal")
         let launch = CampaignLaunchViewModel(draft: composer.draft, service: service)
         launch.sampleCard = .declined
         launch.checkout()

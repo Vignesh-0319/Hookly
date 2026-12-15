@@ -118,7 +118,9 @@ struct AdDraft: Identifiable, Codable {
         case .caption: return format != .carousel || !clean(caption).isEmpty
         case .destination: return destination?.isValid == true
         case .location: return !clean(location).isEmpty
-        case .budgetAndDuration: return (dailyBudgetPaise ?? 0) > 0 && (durationDays ?? 0) > 0
+        case .budgetAndDuration:
+            guard let dailyBudgetPaise, let durationDays, dailyBudgetPaise > 0, durationDays > 0 else { return false }
+            return !dailyBudgetPaise.multipliedReportingOverflow(by: durationDays).overflow
         case .pageAndAccount: return selectedAccount != nil
         }
     }

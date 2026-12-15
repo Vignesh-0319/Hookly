@@ -117,3 +117,24 @@ final class AdSetupViewModel {
         return value
     }
 }
+
+extension AdSetupViewModel {
+    var inputs: [String] {
+        [pageID, accountID, target == .website ? "website" : "messages", destination,
+         location, ageRange.rawValue, placements.rawValue, budget, days]
+    }
+    func syncDraft(in composer: AdComposerViewModel) {
+        guard composer.draft.id == draftID else { return }
+        for sheet in AdSetupViewModel.Sheet.allCases {
+            do { try apply(sheet, to: composer) }
+            catch {
+                switch sheet {
+                case .account: composer.draft.pageID = nil; composer.draft.adAccountID = ""
+                case .destination: composer.draft.destination = nil
+                case .audience: composer.draft.location = nil
+                case .budget: composer.draft.dailyBudgetPaise = nil; composer.draft.durationDays = nil
+                }
+            }
+        }
+    }
+}

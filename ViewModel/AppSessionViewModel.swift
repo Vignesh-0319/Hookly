@@ -22,6 +22,7 @@ final class AppSessionViewModel {
     private(set) var connection: MetaConnection?
     private var currentPictureURL: URL?
     private var pendingLaunchID: UUID?
+    private(set) var resumedDraft: AdDraft?
     let campaigns: DemoCampaignService
     private let defaults: UserDefaults
     private(set) var route: Route = .signIn
@@ -52,7 +53,13 @@ final class AppSessionViewModel {
     }
 
     func connectForLaunch(_ draft: AdDraft, seller: UserProfile) {
+        resumedDraft = nil
         pendingLaunchID = draft.id
+        route = .connectFacebook(seller)
+    }
+
+    func backToConnection() {
+        guard case .chooseAccount(let seller) = route else { return }
         route = .connectFacebook(seller)
     }
 
@@ -82,6 +89,7 @@ final class AppSessionViewModel {
         if let id = pendingLaunchID {
             composer?.draft.pageID = pageID
             composer?.draft.adAccountID = accountID
+            resumedDraft = composer?.draft
             route = .resumeLaunch(id)
         } else {
             route = .home(profile)
@@ -90,6 +98,7 @@ final class AppSessionViewModel {
     }
 
     func returnHome() {
+        resumedDraft = nil
         guard let seller = storedSeller else {
             pendingLaunchID = nil
             connection = nil
@@ -125,6 +134,7 @@ final class AppSessionViewModel {
     }
 
     func signOut() {
+        resumedDraft = nil
         currentPictureURL = nil
         campaigns.selectSeller(nil)
         connection = nil
