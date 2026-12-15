@@ -9,6 +9,8 @@ enum ThemePreference: String, Codable {
 struct UserProfile: Identifiable, Codable, Equatable {
     let id: UUID
     let displayName: String
+    // Facebook supplies the image for the current session. Never persist signed URLs.
+    var facebookPictureURL: URL? = nil
     var theme: ThemePreference
     var defaultPageID: String?
     var defaultAdAccountID: String?

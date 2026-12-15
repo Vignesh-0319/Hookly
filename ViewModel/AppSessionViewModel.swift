@@ -20,6 +20,7 @@ final class AppSessionViewModel {
     enum SignInError: Error { case missingName }
 
     private(set) var connection: MetaConnection?
+    private var currentPictureURL: URL?
     private var pendingLaunchID: UUID?
     let campaigns: DemoCampaignService
     private let defaults: UserDefaults
@@ -55,8 +56,12 @@ final class AppSessionViewModel {
         route = .connectFacebook(seller)
     }
 
-    func confirmFacebookConnection() {
-        guard case .connectFacebook(let seller) = route else { return }
+    func confirmFacebookConnection(pictureURL: URL? = nil) {
+        guard case .connectFacebook(var seller) = route else { return }
+        if let pictureURL, pictureURL.scheme?.lowercased() == "https", pictureURL.host != nil {
+            seller.facebookPictureURL = pictureURL
+        }
+        currentPictureURL = seller.facebookPictureURL
         connection = Self.demoConnection(for: seller)
         route = .chooseAccount(seller)
     }
@@ -97,7 +102,9 @@ final class AppSessionViewModel {
 
     private var storedSeller: UserProfile? {
         guard let data = defaults.data(forKey: Key.activeSeller) else { return nil }
-        return try? JSONDecoder().decode(UserProfile.self, from: data)
+        var seller = try? JSONDecoder().decode(UserProfile.self, from: data)
+        if connection?.userID == seller?.id { seller?.facebookPictureURL = currentPictureURL }
+        return seller
     }
 
     private func savedProfile(for seller: UserProfile) -> UserProfile {
@@ -118,6 +125,7 @@ final class AppSessionViewModel {
     }
 
     func signOut() {
+        currentPictureURL = nil
         campaigns.selectSeller(nil)
         connection = nil
         pendingLaunchID = nil

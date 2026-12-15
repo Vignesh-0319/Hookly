@@ -4,6 +4,37 @@ import Testing
 
 @MainActor
 struct FigmaFlowTests {
+    @Test func correctedAccountAndVideoPreview() throws {
+        let service = DemoCampaignService()
+        var draft = AdDraft()
+        try draft.add(DraftPhoto(imagePath: "photo.jpg"))
+        draft.location = "Across India"
+        draft.destination = .messaging(inboxID: "store")
+        draft.pageID = "studio"
+        draft.adAccountID = "demo-paused"
+        draft.dailyBudgetPaise = 50000
+        draft.durationDays = 7
+        #expect(!draft.canPreview)
+        #expect(throws: DemoCampaignService.Failure.accountRequired) { try service.checkout(draft) }
+        try service.saveDraft(draft)
+        #expect(service.accountErrors.count == 1 && service.drafts.isEmpty)
+        draft.adAccountID = "demo-inr"
+        try service.saveDraft(draft)
+        try service.saveDraft(draft)
+        #expect(service.accountErrors.isEmpty && service.drafts.map(\.id) == [draft.id])
+        #expect(draft.canPreview)
+        try draft.changeFormat(to: .dynamicVideo)
+        #expect(!draft.canPreview)
+        #expect(throws: DemoCampaignService.Failure.renderRequired) { try service.checkout(draft) }
+        var settings = VideoSettings()
+        let request = settings.beginRender()
+        settings.finishRender(requestID: request, videoReference: "preview.mp4")
+        draft.videoSettings = settings
+        #expect(draft.canPreview)
+        draft.videoSettings?.musicTrackID = "sunlit"
+        #expect(!draft.canPreview)
+    }
+
     @Test func setupRecoveryCheckoutAndReceipts() throws {
         let suite = UUID().uuidString
         let defaults = try #require(UserDefaults(suiteName: suite))
@@ -11,11 +42,17 @@ struct FigmaFlowTests {
         let session = AppSessionViewModel(defaults: defaults)
         try session.signInForDemo(displayName: "Seller")
         guard case .connectFacebook = session.route else { Issue.record("Missing connect step"); return }
-        session.confirmFacebookConnection()
+        let photo = try #require(URL(string: "https://example.org/avatar.jpg"))
+        session.confirmFacebookConnection(pictureURL: photo)
         guard case .chooseAccount = session.route else { Issue.record("Missing account picker"); return }
         try session.chooseAccount(pageID: "studio", accountID: "demo-inr")
         guard case .home(let seller) = session.route else { Issue.record("Missing Home"); return }
-        #expect(AppSessionViewModel(defaults: defaults).route == .home(seller))
+        #expect(seller.facebookPictureURL == photo)
+        session.returnHome()
+        #expect(session.route == .home(seller))
+        var restoredSeller = seller
+        restoredSeller.facebookPictureURL = nil
+        #expect(AppSessionViewModel(defaults: defaults).route == .home(restoredSeller))
         let profile = try session.profileEditor(for: seller)
         let service = session.campaigns
         let composer = AdComposerViewModel(service: service, available: { false }, generate: { _ in "" })
@@ -68,8 +105,11 @@ struct FigmaFlowTests {
         #expect(profile.latestReceipt?.payment.id == paid.payment.id)
         service.failNextSubmission = true
         launch.submit()
+        #expect(launch.result?.managementStatus == .failed)
         #expect(management.count(for: .failed) == 1 && management.visibleAccountErrors.isEmpty)
         try management.perform(.retry, on: paid.campaign.id)
+        #expect(launch.result?.managementStatus == .inReview)
+        #expect(launch.result?.payment.id == paid.payment.id)
         try management.perform(.approveDemoReview, on: paid.campaign.id)
         try management.perform(.pause, on: paid.campaign.id)
         launch.checkout()
@@ -137,11 +177,18 @@ struct FigmaFlowTests {
             discovery.platform = platform
             #expect(discovery.filteredAds.count == 8)
         }
+        discovery.category = "Skincare"
+        #expect(discovery.filteredAds.map(\.brandName) == ["Dew & Day"])
         discovery.searchText = "dew"
         let inspiration = try #require(discovery.filteredAds.first)
         #expect(inspiration.callToAction == "Shop now" && inspiration.whyThisWorks != nil)
         discovery.resetFilters()
         let video = VideoEditorViewModel(composer: composer)
+        #expect(video.tracks.map(\.subtitle) == ["Soft electronic", "Warm pop", "Minimal ambient"])
+        video.selectedTrack = video.tracks.first
+        #expect(composer.draft.videoSettings?.musicTrackID == "sunlit")
+        video.selectedTrack = nil
+        #expect(video.settings.musicTrackID == nil)
         video.settings.script = "Original"
         video.startRecording()
         video.stopRecording()
