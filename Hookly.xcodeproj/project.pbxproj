@@ -8,26 +8,18 @@
 
 /* Begin PBXFileReference section */
 		000000000000000000000007 /* libHookly.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; path = libHookly.a; sourceTree = BUILT_PRODUCTS_DIR; };
-		000000000000000000000011 /* Hookly.app */ = {
-			isa = PBXFileReference;
-			explicitFileType = wrapper.application;
-			includeInIndex = 0;
-			path = Hookly.app;
-			sourceTree = BUILT_PRODUCTS_DIR;
-		};
+		000000000000000000000011 /* Hookly.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Hookly.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		000000000000000000000003 /* Models */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
-			name = Models;
-			path = "Models";
+			path = Models;
 			sourceTree = "<group>";
 		};
 		000000000000000000000004 /* ViewModel */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
-			name = ViewModel;
-			path = "ViewModel";
+			path = ViewModel;
 			sourceTree = "<group>";
 		};
 		000000000000000000000012 /* HooklyApp */ = {
@@ -130,12 +122,13 @@
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
-        000000000000000000000017 /* Resources */ = {
-            isa = PBXResourcesBuildPhase;
-            buildActionMask = 2147483647;
-            files = ();
-            runOnlyForDeploymentPostprocessing = 0;
-        };
+		000000000000000000000017 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -267,9 +260,9 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
-                INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Show your recent photos so you can select product images for an ad.";
-                INFOPLIST_KEY_NSCameraUsageDescription = "Take a product photo to use in your ad.";
-                INFOPLIST_KEY_NSMicrophoneUsageDescription = "Record a voiceover for your product ad.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Take a product photo to use in your ad.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Record a voiceover for your product ad.";
+				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Show your recent photos so you can select product images for an ad.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
@@ -289,9 +282,9 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
-                INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Show your recent photos so you can select product images for an ad.";
-                INFOPLIST_KEY_NSCameraUsageDescription = "Take a product photo to use in your ad.";
-                INFOPLIST_KEY_NSMicrophoneUsageDescription = "Record a voiceover for your product ad.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Take a product photo to use in your ad.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Record a voiceover for your product ad.";
+				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Show your recent photos so you can select product images for an ad.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
