@@ -4,8 +4,8 @@ struct CreativeMedia: View {
   let draft: AdDraft
   var focus: Binding<UUID?>? = nil
   @State private var current: UUID?
-  @State private var playing = false
-  @State private var audio = AdAudio()
+  @State var audio = AdAudio()
+  private var playing: Bool { audio.playing }
   var body: some View {
     ZStack {
       if let photo = draft.photos.first {
@@ -18,10 +18,8 @@ struct CreativeMedia: View {
             Button {
               if playing {
                 audio.stop()
-                playing = false
               } else if let settings = draft.videoSettings {
                 audio.play(settings)
-                playing = true
               }
             } label: {
               Image(systemName: playing ? "pause.fill" : "play.fill").foregroundStyle(.white)
@@ -36,10 +34,18 @@ struct CreativeMedia: View {
       } else {
         Color.mintPanel.overlay { Text("Choose a photo") }
       }
-    }.clipped().onDisappear {
-      audio.stop()
-      playing = false
-    }
+    }.clipped()
+      .onDisappear { audio.stop() }
+      .alert(
+        "Audio preview unavailable",
+        isPresented: Binding(
+          get: { audio.playbackError != nil }, set: { if !$0 { audio.playbackError = nil } }
+        )
+      ) {
+        Button("OK") {}
+      } message: {
+        Text(audio.playbackError ?? "")
+      }
   }
 }
 

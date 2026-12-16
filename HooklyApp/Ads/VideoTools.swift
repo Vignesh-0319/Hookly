@@ -1,66 +1,6 @@
 import AVFoundation
 import SwiftUI
 
-@MainActor
-final class AdAudio {
-  private let speech = AVSpeechSynthesizer()
-  private var player: AVAudioPlayer?
-  private var music: AVAudioPlayer?
-  private var recorder: AVAudioRecorder?
-  static func url(_ name: String) -> URL {
-    URL.applicationSupportDirectory.appendingPathComponent(name + ".m4a")
-  }
-  func stop() {
-    speech.stopSpeaking(at: .immediate)
-    player?.stop()
-    music?.stop()
-    if recorder != nil {
-      recorder?.stop()
-      recorder = nil
-      try? AVAudioSession.sharedInstance().setActive(false)
-    }
-  }
-  func record(_ name: String) throws {
-    stop()
-    let session = AVAudioSession.sharedInstance()
-    try session.setCategory(.playAndRecord, mode: .default, options: .defaultToSpeaker)
-    try session.setActive(true)
-    try FileManager.default.createDirectory(
-      at: URL.applicationSupportDirectory, withIntermediateDirectories: true)
-    recorder = try AVAudioRecorder(
-      url: Self.url(name),
-      settings: [
-        AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 44100, AVNumberOfChannelsKey: 1,
-      ])
-    if recorder?.record() != true { throw CocoaError(.fileWriteUnknown) }
-  }
-  func play(_ settings: VideoSettings) {
-    stop()
-    try? AVAudioSession.sharedInstance().setCategory(.playback)
-    if let id = settings.musicTrackID,
-      let url = Bundle.main.url(forResource: id, withExtension: "wav")
-    {
-      music = try? AVAudioPlayer(contentsOf: url)
-      music?.volume = 0.22
-      music?.numberOfLoops = -1
-      music?.play()
-    }
-    switch settings.voice {
-    case .recorded(let name):
-      guard UUID(uuidString: name) != nil else { return }
-      player = try? AVAudioPlayer(contentsOf: Self.url(name))
-      player?.play()
-    case .generated(let id):
-      let words = AVSpeechUtterance(string: settings.script)
-      words.voice = AVSpeechSynthesisVoice(language: id == "Nova" ? "en-US" : "en-IN")
-      words.pitchMultiplier = id == "Arjun" ? 0.8 : 1.08
-      words.rate = id == "Nova" ? 0.52 : 0.46
-      speech.speak(words)
-    case nil: break
-    }
-  }
-}
-
 struct VideoTools: View {
   enum Tool: String, Identifiable {
     case script = "Edit your script"
@@ -72,6 +12,7 @@ struct VideoTools: View {
   let composer: AdComposerViewModel
   let done: () -> Void
   @State private var tool: Tool?
+  @State private var previewAudio = AdAudio()
   private var voice: String {
     switch editor.settings.voice {
     case .recorded: "Your recording"
@@ -83,7 +24,9 @@ struct VideoTools: View {
     ScrollView {
       VStack(alignment: .leading, spacing: 12) {
         Text("Make dynamic video").adTitle(28)
-        CreativeMedia(draft: composer.draft).aspectRatio(353 / 233.0, contentMode: .fit).clipShape(
+        CreativeMedia(draft: composer.draft, audio: previewAudio).aspectRatio(
+          353 / 233.0, contentMode: .fit
+        ).clipShape(
           RoundedRectangle(cornerRadius: 18))
         row(.script, "Voiceover script", editor.settings.script)
         if editor.canUndoScript {
@@ -116,6 +59,7 @@ struct VideoTools: View {
   }
   func row(_ key: Tool, _ title: String, _ value: String) -> some View {
     Button {
+      previewAudio.stop()
       tool = key
     } label: {
       VStack(alignment: .leading, spacing: 4) {
@@ -139,10 +83,10 @@ private struct VideoOptions: View {
   @State private var pending: VideoSettings
   @State private var audio = AdAudio()
   @State private var recording = false
-  @State private var capture: String?
+  @State private var capture: UUID?
   @State private var review = false
   @State private var error: String?
-  @State private var permissionTask: Task<Void, Never>?
+  @State private var recordingTask: Task<Void, Never>?
   @FocusState private var focus: Bool
 
   init(tool: VideoTools.Tool, editor: VideoEditorViewModel) {
@@ -168,7 +112,7 @@ private struct VideoOptions: View {
         if let error { Text(error).foregroundStyle(.red) }
         if review, let capture {
           Button("Use recording") {
-            pending.voice = .recorded(audioReference: capture)
+            pending.voice = .recorded(audioReference: capture.uuidString)
             self.capture = nil
             save()
           }.buttonStyle(AdButton())
@@ -181,10 +125,9 @@ private struct VideoOptions: View {
             if capture == nil {
               start()
             } else {
-              audio.stop()
-              review = true
+              finishRecording()
             }
-          }.buttonStyle(AdButton())
+          }.buttonStyle(AdButton()).disabled(recordingTask != nil)
         }
       } else {
         if tool == .script {
@@ -225,6 +168,7 @@ private struct VideoOptions: View {
             }.background(Color.panel, in: RoundedRectangle(cornerRadius: 16))
           }.frame(maxHeight: 270)
         }
+        if let message = audio.playbackError { Text(message).foregroundStyle(.red) }
         Button(tool == .script ? "Save script" : "Save changes", action: save).buttonStyle(
           AdButton())
       }
@@ -252,26 +196,40 @@ private struct VideoOptions: View {
       }.padding(.horizontal, 16).frame(minHeight: 67).contentShape(Rectangle())
     }.buttonStyle(.plain)
   }
-  func start() {
+
+  private func start() {
+    guard recordingTask == nil else { return }
     error = nil
-    permissionTask?.cancel()
-    permissionTask = Task {
-      guard await AVAudioApplication.requestRecordPermission() else {
+    recordingTask = Task {
+      defer { if !Task.isCancelled { recordingTask = nil } }
+      let allowed = await AVAudioApplication.requestRecordPermission()
+      guard !Task.isCancelled else { return }
+      guard allowed else {
         error = "Enable microphone access in Settings."
         return
       }
-      guard !Task.isCancelled else { return }
-      let name = UUID().uuidString
       do {
-        try audio.record(name)
-        capture = name
-      } catch { self.error = "Couldn’t start recording." }
+        capture = try await audio.record()
+      } catch {
+        if !Task.isCancelled { self.error = "Couldn’t start recording." }
+      }
     }
   }
-  func clear() {
-    permissionTask?.cancel()
-    audio.stop()
-    if let capture { try? FileManager.default.removeItem(at: AdAudio.url(capture)) }
+
+  private func finishRecording() {
+    let stopped = audio.stop()
+    recordingTask = Task {
+      await stopped.value
+      guard !Task.isCancelled else { return }
+      review = true
+      recordingTask = nil
+    }
+  }
+
+  private func clear() {
+    recordingTask?.cancel()
+    recordingTask = nil
+    audio.stop(discarding: capture)
     capture = nil
     review = false
   }
