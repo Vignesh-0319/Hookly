@@ -67,6 +67,27 @@ final class AdComposerViewModel {
         focusedPhotoID = photo.id
     }
 
+    func togglePhoto(_ photo: DraftPhoto) throws {
+        if let selected = draft.photos.first(where: { $0.imagePath == photo.imagePath }) {
+            remove(selected.id)
+            return
+        }
+        if draft.format.photoLimit == 1, let previous = draft.photos.first {
+            remove(previous.id)
+        }
+        try add(photo)
+    }
+
+    func movePhoto(_ id: UUID, to targetID: UUID) -> Bool {
+        do {
+            try draft.movePhoto(id, to: targetID)
+            focusedPhotoID = id
+            return true
+        } catch {
+            return false
+        }
+    }
+
     func makeCover(_ id: UUID) throws {
         try draft.makeCover(photoID: id)
         focusedPhotoID = id

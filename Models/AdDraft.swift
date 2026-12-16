@@ -2,6 +2,8 @@ import Foundation
 
 enum AdFormat: String, Codable {
     case singlePhoto, carousel, dynamicVideo
+
+    var photoLimit: Int { self == .carousel ? 4 : 1 }
 }
 
 enum AdDestination: Codable {
@@ -72,27 +74,33 @@ struct AdDraft: Identifiable, Codable {
         videoSettings = try values.decodeIfPresent(VideoSettings.self, forKey: .videoSettings)
     }
 
-    private func limit(for format: AdFormat) -> Int {
-        format == .carousel ? 4 : 1
-    }
-
     mutating func changeFormat(to newFormat: AdFormat) throws {
-        guard photos.count <= limit(for: newFormat) else { throw EditError.incompatibleFormat }
+        guard photos.count <= newFormat.photoLimit else { throw EditError.incompatibleFormat }
         format = newFormat
     }
 
     mutating func add(_ photo: DraftPhoto) throws {
         guard !photos.contains(where: { $0.id == photo.id || $0.imagePath == photo.imagePath })
         else { throw EditError.duplicatePhoto }
-        guard photos.count < limit(for: format) else { throw EditError.photoLimit }
+        guard photos.count < format.photoLimit else { throw EditError.photoLimit }
         photos.append(photo)
     }
 
+    mutating func movePhoto(_ photoID: UUID, to targetID: UUID) throws {
+        guard let from = photos.firstIndex(where: { $0.id == photoID }),
+              let to = photos.firstIndex(where: { $0.id == targetID })
+        else { throw EditError.missingPhoto }
+        guard from != to else { return }
+
+        var reordered = photos
+        let photo = reordered.remove(at: from)
+        reordered.insert(photo, at: to)
+        photos = reordered
+    }
+
     mutating func makeCover(photoID: UUID) throws {
-        guard let index = photos.firstIndex(where: { $0.id == photoID }) else { throw EditError.missingPhoto }
-        guard index > 0 else { return }
-        let cover = photos.remove(at: index)
-        photos.insert(cover, at: 0)
+        guard let first = photos.first else { throw EditError.missingPhoto }
+        try movePhoto(photoID, to: first.id)
     }
 
     mutating func remove(photoID: UUID) {
@@ -113,7 +121,7 @@ struct AdDraft: Identifiable, Codable {
         switch requirement {
         case .photos:
             let minimum = format == .carousel ? 2 : 1
-            return (minimum...limit(for: format)).contains(photos.count)
+            return (minimum...format.photoLimit).contains(photos.count)
                 && photos.allSatisfy { !clean($0.imagePath).isEmpty }
         case .caption: return format != .carousel || !clean(caption).isEmpty
         case .destination: return destination?.isValid == true
