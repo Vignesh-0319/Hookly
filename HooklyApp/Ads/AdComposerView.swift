@@ -334,7 +334,6 @@ struct AdComposerView: View {
             }
           }.buttonStyle(AdButton.chip(expand: false))
         }
-        if dynamic { Button("Make dynamic video") { step = .video }.buttonStyle(AdButton.chip()) }
         VStack(alignment: .leading, spacing: 5) {
           Text("Caption").font(.footnote.weight(.semibold))
           TextField("Write your ad caption…", text: $composer.draft.caption, axis: .vertical)
