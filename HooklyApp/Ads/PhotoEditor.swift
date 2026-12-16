@@ -56,7 +56,9 @@ struct PhotoEditor: View {
   let empty: () -> Void
   @State private var palette = false
   @State private var end = false
-  @State private var drag: CGFloat = 0
+  @GestureState(resetTransaction: Transaction(animation: .snappy(duration: 0.26)))
+  private var swipe: CGFloat = 0
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   private var photos: [DraftPhoto] { composer.draft.photos }
   private var index: Int { photos.firstIndex { $0.id == composer.focusedPhotoID } ?? 0 }
   var body: some View {
@@ -66,52 +68,30 @@ struct PhotoEditor: View {
         VStack(spacing: 6) {
           if photos.indices.contains(index) {
             let item = photos[index]
-            let width = palette ? min(geo.size.width - 40, height * 0.795) : geo.size.width - 16
-            ZStack {
-              if palette && photos.count > 1 {
-                ForEach([-1, 1], id: \.self) { sign in
-                  ProductArt(photo: photos[(index + sign + photos.count) % photos.count])
-                    .frame(width: width * 0.85, height: height * 0.8).clipShape(
-                      RoundedRectangle(cornerRadius: 16)
+            let available = geo.size.width - 40
+            let width =
+              palette ? min(available * (photos.count > 1 ? 0.76 : 1), height * 0.795) : available
+            if photos.count > 1 {
+              carousel(width: width, height: height, available: available)
+              HStack(spacing: 0) {
+                ForEach(photos) { photo in
+                  let selected = photo.id == item.id
+                  Button {
+                    focus(photo.id)
+                  } label: {
+                    Circle().fill(selected ? Color.forest : Color.adMuted.opacity(0.42))
+                      .frame(width: selected ? 10 : 8, height: selected ? 10 : 8)
+                      .frame(width: 28, height: 32).contentShape(Rectangle())
+                  }.buttonStyle(.plain)
+                    .accessibilityLabel(
+                      "Photo \((photos.firstIndex(of: photo) ?? 0) + 1) of \(photos.count)"
                     )
-                    .rotation3DEffect(.degrees(Double(-sign) * 25), axis: (x: 0, y: 1, z: 0))
-                    .opacity(0.55).offset(x: CGFloat(sign) * geo.size.width * 0.22, y: 10)
-                    .onTapGesture { shift(sign) }
+                    .accessibilityAddTraits(selected ? .isSelected : [])
                 }
               }
-              ProductArt(photo: item).frame(width: width, height: height)
-                .clipShape(RoundedRectangle(cornerRadius: 18))
-                .overlay(alignment: .topTrailing) {
-                  Button {
-                    composer.remove(item.id)
-                    if photos.isEmpty { empty() }
-                  } label: {
-                    Image(systemName: "minus.circle.fill").font(.system(size: 22))
-                      .symbolRenderingMode(.palette)
-                      .foregroundStyle(.white, .red).frame(width: 44, height: 44)
-                  }.accessibilityLabel("Remove photo")
-                }.offset(x: drag).simultaneousGesture(
-                  DragGesture(minimumDistance: 20).onChanged { value in
-                    if photos.count > 1 { drag = value.translation.width * 0.4 }
-                  }.onEnded { value in
-                    if abs(value.translation.width) > 35 {
-                      shift(value.translation.width < 0 ? 1 : -1)
-                    }
-                    withAnimation { drag = 0 }
-                  })
-            }.frame(width: geo.size.width - 40)
-            HStack(spacing: 16) {
-              if photos.count > 1 {
-                ForEach(photos) { p in
-                  Button {
-                    composer.focusedPhotoID = p.id
-                  } label: {
-                    Circle().fill(p.id == item.id ? Color.forest : Color.adMuted).frame(
-                      width: p.id == item.id ? 10 : 8, height: p.id == item.id ? 10 : 8)
-                  }.accessibilityLabel("Photo \((photos.firstIndex(of:p) ?? 0)+1)")
-                }
-              }
-            }.frame(height: 32)
+            } else {
+              card(item, width: width, height: height)
+            }
             if palette {
               HStack(spacing: 0) {
                 ForEach([false, true], id: \.self) { value in
@@ -148,12 +128,74 @@ struct PhotoEditor: View {
     }
   }
 
-  func shift(_ step: Int) {
-    guard !photos.isEmpty else { return }
-    withAnimation(.easeInOut(duration: 0.2)) {
-      composer.focusedPhotoID = photos[(index + step + photos.count) % photos.count].id
+  private func focus(_ id: UUID) {
+    guard photos.contains(where: { $0.id == id }) else { return }
+    withAnimation(reduceMotion ? nil : .snappy(duration: 0.26)) {
+      composer.focusedPhotoID = id
     }
   }
+
+  private func carousel(width: CGFloat, height: CGFloat, available: CGFloat) -> some View {
+    let stride = width + 10
+    return ZStack {
+      ForEach(photos) { photo in
+        let slot = photos.firstIndex(where: { $0.id == photo.id }) ?? index
+        let relative = CGFloat(slot - index) + swipe
+        let depth = palette && !reduceMotion ? min(1, abs(relative)) : 0
+        card(photo, width: width, height: height)
+          .contentShape(Rectangle())
+          .onTapGesture { if slot != index { focus(photo.id) } }
+          .rotation3DEffect(
+            .degrees(Double(relative.sign == .minus ? depth : -depth) * 24),
+            axis: (x: 0, y: 1, z: 0)
+          )
+          .scaleEffect(1 - depth * 0.12)
+          .opacity(1 - depth * 0.35)
+          .offset(x: relative * stride)
+          .accessibilityHidden(slot != index)
+      }
+    }
+    .frame(width: available, height: height)
+    .clipped()
+    .contentShape(Rectangle())
+    .simultaneousGesture(
+      DragGesture(minimumDistance: 12, coordinateSpace: .global)
+        .updating($swipe) { value, progress, transaction in
+          let movement = value.translation
+          guard abs(movement.width) > abs(movement.height) else { return }
+          transaction.animation = nil
+          let fraction = max(-1, min(1, movement.width / stride))
+          let atEdge = (index == 0 && fraction > 0) || (index == photos.count - 1 && fraction < 0)
+          progress = atEdge ? fraction * 0.12 : fraction
+        }
+        .onEnded { value in
+          let movement = value.translation
+          guard abs(movement.width) > abs(movement.height) else { return }
+          let projected = value.predictedEndTranslation.width
+          let flick = projected.sign == movement.width.sign && abs(projected) > stride * 0.42
+          guard abs(movement.width) > stride * 0.22 || flick else { return }
+          let target = index + (movement.width < 0 ? 1 : -1)
+          if photos.indices.contains(target) { focus(photos[target].id) }
+        })
+  }
+
+  private func card(_ photo: DraftPhoto, width: CGFloat, height: CGFloat) -> some View {
+    ProductArt(photo: photo).frame(width: width, height: height)
+      .clipShape(RoundedRectangle(cornerRadius: 18))
+      .overlay(alignment: .topTrailing) {
+        if photo.id == (composer.focusedPhotoID ?? photos.first?.id) {
+          Button {
+            composer.remove(photo.id)
+            if photos.isEmpty { empty() }
+          } label: {
+            Image(systemName: "minus.circle.fill").font(.system(size: 22))
+              .symbolRenderingMode(.palette)
+              .foregroundStyle(.white, .red).frame(width: 44, height: 44)
+          }.accessibilityLabel("Remove photo")
+        }
+      }
+  }
+
   func spectrum(_ grey: Bool) -> some View {
     GeometryReader { geo in
       LinearGradient(

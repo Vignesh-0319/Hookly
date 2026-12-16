@@ -20,6 +20,7 @@ struct AdComposerView: View {
   @State private var discard = false
   @State private var recent: [DraftPhoto]
   @State private var device = DeviceRecents()
+  @State private var pendingAssets: [PHAsset] = []
   @State private var sources: [String: DraftPhoto] = [:]
   @Environment(\.scenePhase) private var phase
   @State private var touched = false
@@ -56,6 +57,11 @@ struct AdComposerView: View {
   var draft: AdDraft { composer.draft }
   var multi: Bool { draft.format == .carousel }
   var dynamic: Bool { draft.format == .dynamicVideo }
+  private var selectionCount: Int {
+    multi
+      ? draft.photos.count + pendingAssets.count : min(1, draft.photos.count + pendingAssets.count)
+  }
+
   var body: some View {
     NavigationStack {
       VStack(spacing: 0) {
@@ -65,6 +71,7 @@ struct AdComposerView: View {
           if step == .gallery {
             Button("Next") {
               touched = true
+              composer.focusedPhotoID = draft.photos.first?.id
               step = .edit
             }.font(.headline).foregroundStyle(.white)
               .frame(width: 83, height: 44).background(Color(rgb: 0x356449), in: Capsule())
@@ -72,11 +79,15 @@ struct AdComposerView: View {
           } else {
             Button("Cancel") { discard = true }
           }
-        }.padding(.horizontal, 20).padding(.top, 6).padding(.bottom, 14)
+        }.disabled(!pendingAssets.isEmpty).padding(.horizontal, 20).padding(.top, 6).padding(
+          .bottom, 14)
         switch step {
         case .gallery:
           gallery
             .task { await device.refresh() }
+            .task(id: pendingAssets.first?.localIdentifier) {
+              if let asset = pendingAssets.first { await importNext(asset) }
+            }
             .onChange(of: phase) { _, newPhase in
               if newPhase == .active && step == .gallery { Task { await device.refresh() } }
             }
@@ -119,7 +130,7 @@ struct AdComposerView: View {
     .photosPicker(
       isPresented: $library, selection: $picks,
       maxSelectionCount: multi ? max(1, 4 - draft.photos.count) : 1, selectionBehavior: .ordered,
-      matching: .images
+      matching: .images, photoLibrary: .shared()
     )
     .onChange(of: picks) { _, items in
       guard !items.isEmpty else { return }
@@ -202,13 +213,13 @@ struct AdComposerView: View {
             try? composer.changeFormat(multi ? .singlePhoto : .carousel)
           } label: {
             Label(
-              multi ? "Select \(draft.photos.count)/4" : "Select", systemImage: "square.on.square"
+              multi ? "Select \(selectionCount)/4" : "Select", systemImage: "square.on.square"
             )
             .font(.subheadline.weight(.medium)).padding(.horizontal, 12).frame(height: 36)
             .foregroundStyle(multi ? Color.white : .ink).background(
               multi ? Color.forest : .mintPanel, in: Capsule())
           }
-        }.frame(height: toolbarHeight)
+        }.frame(height: toolbarHeight).disabled(!pendingAssets.isEmpty)
         ScrollView {
           if device.loading {
             ProgressView("Loading photos…").padding()
@@ -230,32 +241,29 @@ struct AdComposerView: View {
                 !device.assets.contains { sources[$0.localIdentifier]?.id == photo.id }
               }
             ) { photo in
+              let selected =
+                (multi || pendingAssets.isEmpty) && draft.photos.contains { $0.id == photo.id }
               Button {
                 select(photo)
               } label: {
                 Color.clear.aspectRatio(1, contentMode: .fit).overlay {
                   ProductArt(photo: photo, thumbnail: true)
                 }
-                .overlay {
-                  if draft.photos.contains(where: { $0.imagePath == photo.imagePath }) {
-                    Color.black.opacity(0.26)
-                  }
-                }
-                .clipShape(RoundedRectangle(cornerRadius: 8))
-              }.buttonStyle(.plain).accessibilityLabel(
-                ProductArt.index(photo.imagePath).map { ProductArt.names[$0] } ?? "Imported photo")
+                .modifier(SelectionShade(selected: selected))
+              }.buttonStyle(.plain).disabled(!pendingAssets.isEmpty).accessibilityLabel(
+                ProductArt.index(photo.imagePath).map { ProductArt.names[$0] } ?? "Imported photo"
+              )
+              .accessibilityAddTraits(selected ? .isSelected : [])
             }
             ForEach(device.assets, id: \.localIdentifier) { asset in
-              let selected =
-                sources[asset.localIdentifier].map { entry in
-                  draft.photos.contains(where: { $0.id == entry.id })
-                } ?? false
+              let pending = pendingAssets.contains { $0.localIdentifier == asset.localIdentifier }
+              let selected = pending || ((multi || pendingAssets.isEmpty) && isSelected(asset))
               Button {
                 choose(asset)
               } label: {
                 DeviceThumbnail(asset: asset)
-                  .overlay { if selected { Color.black.opacity(0.26) } }
-                  .clipShape(RoundedRectangle(cornerRadius: 8))
+                  .modifier(SelectionShade(selected: selected))
+                  .overlay { if pending { ProgressView().tint(.white).controlSize(.small) } }
               }.buttonStyle(.plain).accessibilityLabel("Device photo")
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
@@ -277,7 +285,7 @@ struct AdComposerView: View {
           }.frame(width: 60, height: 60)
         }
         .buttonStyle(.plain)
-        .disabled(cameraState == .idle || cameraState == .unavailable)
+        .disabled(!pendingAssets.isEmpty || cameraState == .idle || cameraState == .unavailable)
         .opacity(cameraState == .ready ? 1 : 0.45)
         .accessibilityLabel("Take photo")
         .frame(height: shutterHeight)
@@ -396,7 +404,7 @@ struct AdComposerView: View {
   func select(_ photo: DraftPhoto) {
     touched = true
     if let existing = draft.photos.first(where: { $0.imagePath == photo.imagePath }) {
-      if multi { composer.remove(existing.id) }
+      composer.remove(existing.id)
       return
     }
     if multi && draft.photos.count == 4 {
@@ -406,23 +414,48 @@ struct AdComposerView: View {
     if !multi, let first = draft.photos.first { composer.remove(first.id) }
     do { try composer.add(photo) } catch { problem = error.localizedDescription }
   }
+  private func isSelected(_ asset: PHAsset) -> Bool {
+    guard let photo = sources[asset.localIdentifier] else { return false }
+    return draft.photos.contains { $0.id == photo.id }
+  }
+
+  // Show the shade immediately. Import one item at a time to keep tap order even for iCloud photos.
   func choose(_ asset: PHAsset) {
-    if let existing = sources[asset.localIdentifier] {
+    let key = asset.localIdentifier
+    if let index = pendingAssets.firstIndex(where: { $0.localIdentifier == key }) {
+      pendingAssets.remove(at: index)
+      return
+    }
+    if !multi { pendingAssets.removeAll() }
+    if let existing = sources[key], isSelected(asset) {
       select(existing)
       return
     }
-    if multi && draft.photos.count == 4 {
+    guard !multi || selectionCount < 4 else {
       limit = true
       return
     }
-    guard !importing else { return }
-    importing = true
-    Task {
-      defer { importing = false }
-      do {
-        let data = try await device.data(for: asset)
-        await store(data, source: asset.localIdentifier)
-      } catch {
+    pendingAssets.append(asset)
+  }
+
+  private func importNext(_ asset: PHAsset) async {
+    let key = asset.localIdentifier
+    defer {
+      if !Task.isCancelled, pendingAssets.first?.localIdentifier == key {
+        pendingAssets.removeFirst()
+      }
+    }
+    guard !Task.isCancelled, pendingAssets.first?.localIdentifier == key else { return }
+    if let existing = sources[key] {
+      select(existing)
+      return
+    }
+    do {
+      let data = try await device.data(for: asset)
+      guard !Task.isCancelled, pendingAssets.first?.localIdentifier == key else { return }
+      await store(data, source: key)
+    } catch {
+      if !Task.isCancelled {
         problem = "Couldn’t load this photo. Check your connection or choose another image."
       }
     }
@@ -431,6 +464,12 @@ struct AdComposerView: View {
   func store(_ data: Data, source: String? = nil) async {
     do {
       let path = try await PhotoStore.shared.store(data)
+      if Task.isCancelled
+        || (source != nil && !importing && pendingAssets.first?.localIdentifier != source)
+      {
+        await PhotoStore.shared.discard([path])
+        return
+      }
       importedPaths.insert(path)
       let photo = DraftPhoto(imagePath: path)
       if let source { sources[source] = photo }
@@ -443,5 +482,19 @@ struct AdComposerView: View {
     let unused = importedPaths.union(storedPaths).subtracting(retained.map(Set.init) ?? storedPaths)
     Task { await PhotoStore.shared.discard(unused) }
     if saved { finish() } else { dismiss() }
+  }
+}
+
+private struct SelectionShade: ViewModifier {
+  let selected: Bool
+
+  func body(content: Content) -> some View {
+    content
+      .saturation(selected ? 0.08 : 1)
+      .overlay {
+        if selected { Color(white: 0.20).opacity(0.55).allowsHitTesting(false) }
+      }
+      .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+      .contentShape(Rectangle())
   }
 }
