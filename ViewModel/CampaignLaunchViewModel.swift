@@ -10,6 +10,7 @@ struct CampaignReport: Identifiable {
 
 struct DemoLaunch: Codable {
     fileprivate let reviewedDraft: Data
+    var draft: AdDraft? { try? JSONDecoder().decode(AdDraft.self, from: reviewedDraft) }
     var campaign: Campaign
     let adSet: AdSet
     let creative: CreativeSnapshot
