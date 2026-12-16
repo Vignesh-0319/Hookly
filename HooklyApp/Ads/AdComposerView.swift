@@ -11,7 +11,8 @@ struct AdComposerView: View {
   @State private var video: VideoEditorViewModel
   @State private var step: Step
   @State private var picks: [PhotosPickerItem] = []
-  @State private var cameraOpen = false
+  @State private var camera = AdCamera()
+  @State private var cameraState = AdCamera.State.idle
   @State private var library = false
   @State private var importing = false
   @State private var problem: String?
@@ -55,9 +56,6 @@ struct AdComposerView: View {
   var draft: AdDraft { composer.draft }
   var multi: Bool { draft.format == .carousel }
   var dynamic: Bool { draft.format == .dynamicVideo }
-  var focused: DraftPhoto? {
-    draft.photos.first { $0.id == composer.focusedPhotoID } ?? draft.photos.first
-  }
   var body: some View {
     NavigationStack {
       VStack(spacing: 0) {
@@ -118,18 +116,6 @@ struct AdComposerView: View {
         Text(problem ?? "")
       }
     }
-    .fullScreenCover(isPresented: $cameraOpen) {
-      CameraView { data in
-        cameraOpen = false
-        if let data {
-          importing = true
-          Task {
-            defer { importing = false }
-            await store(data)
-          }
-        }
-      }.ignoresSafeArea()
-    }
     .photosPicker(
       isPresented: $library, selection: $picks,
       maxSelectionCount: multi ? max(1, 4 - draft.photos.count) : 1, selectionBehavior: .ordered,
@@ -160,20 +146,40 @@ struct AdComposerView: View {
 
   var gallery: some View {
     GeometryReader { geo in
+      // Reserve space for two full rows on portrait phones. Smaller screens can scroll.
+      let spacing: CGFloat = 4
+      let toolbarHeight: CGFloat = 56
+      let shutterHeight: CGFloat = 84
+      let tile = (geo.size.width - 2 * spacing) / 3
+      let available = geo.size.height - toolbarHeight - shutterHeight - 2 * tile - spacing
+      let previewHeight = min(geo.size.width * 0.86, max(geo.size.height * 0.34, available))
       VStack(spacing: 0) {
-        ZStack(alignment: .topTrailing) {
-          if let focused {
-            ProductArt(photo: focused, camera: true)
-          } else {
-            Button(action: openLibrary) {
-              Color.mintPanel.overlay {
-                VStack(spacing: 10) {
-                  Image(systemName: "photo.badge.plus").font(.largeTitle)
-                  Text("Choose from Photos").font(.headline)
-                }
-              }
-            }.buttonStyle(.plain)
+        CameraView(camera: camera)
+          .frame(maxWidth: .infinity)
+          .frame(height: previewHeight)
+          .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+          .accessibilityLabel("Camera preview")
+          .task(id: phase == .active && !library && !device.loading) {
+            guard phase == .active, !library, !device.loading else {
+              camera.stop()
+              cameraState = .idle
+              return
+            }
+            let state = await camera.start()
+            if !Task.isCancelled { cameraState = state }
           }
+          .onDisappear {
+            camera.stop()
+            cameraState = .idle
+          }
+        HStack(spacing: 8) {
+          Button(action: openLibrary) {
+            HStack(spacing: 6) {
+              Text("Recents").font(.title3.bold())
+              Image(systemName: "chevron.down").font(.caption.bold())
+            }.frame(minHeight: 44).contentShape(Rectangle())
+          }.accessibilityLabel("Browse all photos")
+          Spacer(minLength: 0)
           Button {
             if draft.photos.count > 1 {
               problem = "Select one photo for dynamic video."
@@ -182,20 +188,12 @@ struct AdComposerView: View {
             try? composer.changeFormat(dynamic ? .singlePhoto : .dynamicVideo)
           } label: {
             Image(systemName: dynamic ? "play.rectangle.fill" : "play.rectangle")
-              .foregroundStyle(dynamic ? Color.white : .forest)
-              .frame(width: 36, height: 36).background(
-                dynamic ? Color.forest : .white, in: Circle())
-          }.padding(12).accessibilityLabel("Dynamic video")
-        }.frame(height: min(geo.size.height * 0.44, geo.size.width * 0.856)).clipShape(
-          RoundedRectangle(cornerRadius: 16))
-        HStack {
-          Button(action: openLibrary) {
-            HStack(spacing: 6) {
-              Text("Recents").font(.title3.bold())
-              Image(systemName: "chevron.down").font(.caption.bold())
-            }
-          }.accessibilityLabel("Browse all photos")
-          Spacer()
+              .foregroundStyle(dynamic ? Color.white : .ink)
+              .frame(width: 36, height: 36)
+              .background(dynamic ? Color.forest : .mintPanel, in: Circle())
+              .frame(width: 44, height: 44).contentShape(Rectangle())
+          }.accessibilityLabel("Dynamic video")
+            .accessibilityAddTraits(dynamic ? .isSelected : [])
           Button {
             if multi && draft.photos.count > 1 {
               problem = "Remove extra selections to switch to a single photo."
@@ -210,24 +208,22 @@ struct AdComposerView: View {
             .foregroundStyle(multi ? Color.white : .ink).background(
               multi ? Color.forest : .mintPanel, in: Capsule())
           }
-        }.frame(height: 57)
+        }.frame(height: toolbarHeight)
         ScrollView {
           if device.loading {
             ProgressView("Loading photos…").padding()
-          } else if device.assets.isEmpty {
-            VStack(spacing: 8) {
-              Text(
-                device.status == .denied || device.status == .restricted
-                  ? "Photo access is off. You can still choose individual photos."
-                  : "No recent photos available."
-              )
-              .font(.footnote).foregroundStyle(Color.adMuted).multilineTextAlignment(.center)
-              Button("Choose from Photos", action: openLibrary).buttonStyle(
-                AdButton.chip(expand: false))
-            }.padding(.vertical, 10)
+          } else if device.assets.isEmpty && recent.isEmpty {
+            Text(
+              device.status == .denied || device.status == .restricted
+                ? "Photo access is off. Tap Recents to choose photos."
+                : "No recent photos. Tap Recents to browse."
+            )
+            .font(.footnote).foregroundStyle(Color.adMuted).multilineTextAlignment(.center).padding(
+              .vertical, 10)
           }
           LazyVGrid(
-            columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 3), spacing: 4
+            columns: Array(repeating: GridItem(.flexible(), spacing: spacing), count: 3),
+            spacing: spacing
           ) {
             ForEach(
               recent.filter { photo in
@@ -246,7 +242,7 @@ struct AdComposerView: View {
                   }
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 8))
-              }.accessibilityLabel(
+              }.buttonStyle(.plain).accessibilityLabel(
                 ProductArt.index(photo.imagePath).map { ProductArt.names[$0] } ?? "Imported photo")
             }
             ForEach(device.assets, id: \.localIdentifier) { asset in
@@ -263,13 +259,6 @@ struct AdComposerView: View {
               }.buttonStyle(.plain).accessibilityLabel("Device photo")
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
-            Button {
-              openLibrary()
-            } label: {
-              Image(systemName: "photo.badge.plus").font(.title).frame(maxWidth: .infinity)
-                .aspectRatio(1, contentMode: .fit).background(
-                  Color.mintPanel, in: RoundedRectangle(cornerRadius: 8))
-            }.accessibilityLabel("Choose from photos")
           }
         }.scrollIndicators(.hidden).overlay(alignment: .bottom) {
           if limit {
@@ -282,33 +271,16 @@ struct AdComposerView: View {
             }
           }
         }
-        ZStack {
-          Button {
-            if multi && draft.photos.count == 4 {
-              limit = true
-            } else if UIImagePickerController.isSourceTypeAvailable(.camera) {
-              cameraOpen = true
-            } else {
-              openLibrary()
-            }
-          } label: {
-            Circle().fill(Color(rgb: 0x356449)).padding(7).overlay {
-              Circle().strokeBorder(Color(rgb: 0x356449), lineWidth: 3)
-            }.frame(width: 60, height: 60)
-          }
-          .accessibilityLabel("Take photo or choose from library")
-          if let last = recent.first, importedPaths.contains(last.imagePath) {
-            HStack {
-              Spacer()
-              Button {
-                select(last)
-              } label: {
-                ProductArt(photo: last).frame(width: 58, height: 58).clipShape(
-                  RoundedRectangle(cornerRadius: 10))
-              }
-            }
-          }
-        }.frame(height: 88)
+        Button(action: takePhoto) {
+          Circle().fill(Color.forest).padding(7).overlay {
+            Circle().strokeBorder(Color.forest, lineWidth: 3)
+          }.frame(width: 60, height: 60)
+        }
+        .buttonStyle(.plain)
+        .disabled(cameraState == .idle || cameraState == .unavailable)
+        .opacity(cameraState == .ready ? 1 : 0.45)
+        .accessibilityLabel("Take photo")
+        .frame(height: shutterHeight)
       }
     }.padding(.horizontal, 20)
   }
@@ -395,6 +367,29 @@ struct AdComposerView: View {
     case .details: step = dynamic ? .video : .edit
     }
   }
+  func takePhoto() {
+    guard !importing else { return }
+    guard cameraState == .ready else {
+      if cameraState == .denied {
+        problem = "Allow camera access in Settings to take a photo, or choose one from Recents."
+      }
+      return
+    }
+    guard !multi || draft.photos.count < 4 else {
+      limit = true
+      return
+    }
+    importing = true
+    Task {
+      defer { importing = false }
+      guard let data = await camera.takePhoto() else {
+        problem = "Couldn’t take a photo. Try again or choose one from Recents."
+        return
+      }
+      await store(data)
+    }
+  }
+
   func openLibrary() {
     if multi && draft.photos.count == 4 { limit = true } else { library = true }
   }

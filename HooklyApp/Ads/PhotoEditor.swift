@@ -3,7 +3,6 @@ import SwiftUI
 struct ProductArt: View {
   let photo: DraftPhoto
   var thumbnail = false
-  var camera = false
   static let names = [
     "Studio headphones", "Ceramic mug", "Product bottle", "Notebook", "Skincare jar", "Sunglasses",
     "Canvas tote", "Desk lamp", "Travel flask",
@@ -40,10 +39,8 @@ struct ProductArt: View {
           Image(uiImage: Self.artwork[index]).resizable().scaledToFit()
             .frame(
               width: min(
-                geo.size.width * (thumbnail ? 1.1 : 1.25), geo.size.height * 1.52,
-                camera ? geo.size.width : .infinity)
+                geo.size.width * (thumbnail ? 1.1 : 1.25), geo.size.height * 1.52)
             )
-            .offset(y: camera && index == 0 ? geo.size.height * 0.11 : 0)
             .accessibilityLabel(Self.names[index])
         } else {
           PhotoView(path: photo.imagePath, cutout: !thumbnail && photo.background != nil)
