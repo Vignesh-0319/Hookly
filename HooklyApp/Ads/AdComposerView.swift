@@ -1,3 +1,4 @@
+import Photos
 import PhotosUI
 import SwiftUI
 
@@ -17,6 +18,9 @@ struct AdComposerView: View {
   @State private var preview = false
   @State private var discard = false
   @State private var recent: [DraftPhoto]
+  @State private var device = DeviceRecents()
+  @State private var sources: [String: DraftPhoto] = [:]
+  @Environment(\.scenePhase) private var phase
   @State private var touched = false
   @Environment(\.dismiss) private var dismiss
   private let storedPaths: Set<String>
@@ -32,9 +36,7 @@ struct AdComposerView: View {
     self.finish = finish
     storedPaths = Set(draft.photos.map(\.imagePath))
     var input = draft
-    let samples = ProductArt.names.indices.map { DraftPhoto(imagePath: "product\($0)") }
     let fresh = draft.photos.isEmpty
-    if fresh { try? input.add(samples[0]) }
     if input.location == nil { input.location = "Across India" }
     let model = AdComposerViewModel(
       draft: input, service: service, available: { true },
@@ -46,8 +48,7 @@ struct AdComposerView: View {
     _composer = State(initialValue: model)
     _video = State(initialValue: editor)
     _step = State(initialValue: fresh ? .gallery : idea == nil ? .details : .video)
-    _recent = State(
-      initialValue: draft.photos.filter { ProductArt.index($0.imagePath) == nil } + samples)
+    _recent = State(initialValue: draft.photos)
     _touched = State(initialValue: !fresh)
   }
 
@@ -75,7 +76,13 @@ struct AdComposerView: View {
           }
         }.padding(.horizontal, 20).padding(.top, 6).padding(.bottom, 14)
         switch step {
-        case .gallery: gallery
+        case .gallery:
+          gallery
+            .task { await device.refresh() }
+            .onChange(of: phase) { _, newPhase in
+              if newPhase == .active && step == .gallery { Task { await device.refresh() } }
+            }
+            .onDisappear { device.stop() }
         case .edit:
           Text("Edit ad").adTitle(30).padding(.horizontal, 20).padding(.bottom, 6)
           PhotoEditor(composer: composer) { step = .gallery }
@@ -137,8 +144,12 @@ struct AdComposerView: View {
           picks = []
         }
         for item in items {
-          if let data = try? await item.loadTransferable(type: Data.self) {
-            await store(data)
+          if let key = item.itemIdentifier, let existing = sources[key] {
+            if !draft.photos.contains(where: { $0.imagePath == existing.imagePath }) {
+              select(existing)
+            }
+          } else if let data = try? await item.loadTransferable(type: Data.self) {
+            await store(data, source: item.itemIdentifier)
           } else {
             problem = "Couldn’t import this photo."
           }
@@ -154,7 +165,14 @@ struct AdComposerView: View {
           if let focused {
             ProductArt(photo: focused, camera: true)
           } else {
-            Color.mintPanel.overlay { Image(systemName: "photo").font(.largeTitle) }
+            Button(action: openLibrary) {
+              Color.mintPanel.overlay {
+                VStack(spacing: 10) {
+                  Image(systemName: "photo.badge.plus").font(.largeTitle)
+                  Text("Choose from Photos").font(.headline)
+                }
+              }
+            }.buttonStyle(.plain)
           }
           Button {
             if draft.photos.count > 1 {
@@ -171,7 +189,12 @@ struct AdComposerView: View {
         }.frame(height: min(geo.size.height * 0.44, geo.size.width * 0.856)).clipShape(
           RoundedRectangle(cornerRadius: 16))
         HStack {
-          Button("Recents") { openLibrary() }.font(.title3.bold()).accessibilityHint("Open Photos")
+          Button(action: openLibrary) {
+            HStack(spacing: 6) {
+              Text("Recents").font(.title3.bold())
+              Image(systemName: "chevron.down").font(.caption.bold())
+            }
+          }.accessibilityLabel("Browse all photos")
           Spacer()
           Button {
             if multi && draft.photos.count > 1 {
@@ -189,10 +212,28 @@ struct AdComposerView: View {
           }
         }.frame(height: 57)
         ScrollView {
+          if device.loading {
+            ProgressView("Loading photos…").padding()
+          } else if device.assets.isEmpty {
+            VStack(spacing: 8) {
+              Text(
+                device.status == .denied || device.status == .restricted
+                  ? "Photo access is off. You can still choose individual photos."
+                  : "No recent photos available."
+              )
+              .font(.footnote).foregroundStyle(Color.adMuted).multilineTextAlignment(.center)
+              Button("Choose from Photos", action: openLibrary).buttonStyle(
+                AdButton.chip(expand: false))
+            }.padding(.vertical, 10)
+          }
           LazyVGrid(
             columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 3), spacing: 4
           ) {
-            ForEach(recent) { photo in
+            ForEach(
+              recent.filter { photo in
+                !device.assets.contains { sources[$0.localIdentifier]?.id == photo.id }
+              }
+            ) { photo in
               Button {
                 select(photo)
               } label: {
@@ -207,6 +248,20 @@ struct AdComposerView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 8))
               }.accessibilityLabel(
                 ProductArt.index(photo.imagePath).map { ProductArt.names[$0] } ?? "Imported photo")
+            }
+            ForEach(device.assets, id: \.localIdentifier) { asset in
+              let selected =
+                sources[asset.localIdentifier].map { entry in
+                  draft.photos.contains(where: { $0.id == entry.id })
+                } ?? false
+              Button {
+                choose(asset)
+              } label: {
+                DeviceThumbnail(asset: asset)
+                  .overlay { if selected { Color.black.opacity(0.26) } }
+                  .clipShape(RoundedRectangle(cornerRadius: 8))
+              }.buttonStyle(.plain).accessibilityLabel("Device photo")
+                .accessibilityAddTraits(selected ? .isSelected : [])
             }
             Button {
               openLibrary()
@@ -356,11 +411,34 @@ struct AdComposerView: View {
     if !multi, let first = draft.photos.first { composer.remove(first.id) }
     do { try composer.add(photo) } catch { problem = error.localizedDescription }
   }
-  func store(_ data: Data) async {
+  func choose(_ asset: PHAsset) {
+    if let existing = sources[asset.localIdentifier] {
+      select(existing)
+      return
+    }
+    if multi && draft.photos.count == 4 {
+      limit = true
+      return
+    }
+    guard !importing else { return }
+    importing = true
+    Task {
+      defer { importing = false }
+      do {
+        let data = try await device.data(for: asset)
+        await store(data, source: asset.localIdentifier)
+      } catch {
+        problem = "Couldn’t load this photo. Check your connection or choose another image."
+      }
+    }
+  }
+
+  func store(_ data: Data, source: String? = nil) async {
     do {
       let path = try await PhotoStore.shared.store(data)
       importedPaths.insert(path)
       let photo = DraftPhoto(imagePath: path)
+      if let source { sources[source] = photo }
       recent.insert(photo, at: 0)
       select(photo)
     } catch { problem = "Couldn’t save this photo. Please try again." }

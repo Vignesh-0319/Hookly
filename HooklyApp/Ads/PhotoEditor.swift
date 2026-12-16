@@ -46,7 +46,7 @@ struct ProductArt: View {
             .offset(y: camera && index == 0 ? geo.size.height * 0.11 : 0)
             .accessibilityLabel(Self.names[index])
         } else {
-          PhotoView(path: photo.imagePath, cutout: photo.background != nil)
+          PhotoView(path: photo.imagePath, cutout: !thumbnail && photo.background != nil)
             .frame(width: geo.size.width, height: geo.size.height)
         }
       }.frame(width: geo.size.width, height: geo.size.height).clipped()

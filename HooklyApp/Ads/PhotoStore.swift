@@ -90,13 +90,15 @@ struct PhotoView: View {
   var body: some View {
     Group {
       if let image {
-        Image(uiImage: image).resizable().scaledToFit()
+        Image(uiImage: image).resizable().aspectRatio(contentMode: cutout ? .fit : .fill)
       } else if failed {
         Label("Photo unavailable", systemImage: "photo")
       } else {
         ProgressView()
       }
-    }.frame(maxWidth: .infinity).task(id: path + (cutout ? "-mask" : "")) {
+    }.frame(maxWidth: .infinity, maxHeight: .infinity).clipped().task(
+      id: path + (cutout ? "-mask" : "")
+    ) {
       failed = false
       image = nil
       var data: Data?

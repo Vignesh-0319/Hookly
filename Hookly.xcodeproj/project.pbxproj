@@ -267,6 +267,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
+                INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Show your recent photos so you can select product images for an ad.";
                 INFOPLIST_KEY_NSCameraUsageDescription = "Take a product photo to use in your ad.";
                 INFOPLIST_KEY_NSMicrophoneUsageDescription = "Record a voiceover for your product ad.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -288,6 +289,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
+                INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Show your recent photos so you can select product images for an ad.";
                 INFOPLIST_KEY_NSCameraUsageDescription = "Take a product photo to use in your ad.";
                 INFOPLIST_KEY_NSMicrophoneUsageDescription = "Record a voiceover for your product ad.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
