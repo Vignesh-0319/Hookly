@@ -101,11 +101,6 @@
 			path = MockData;
 			sourceTree = "<group>";
 		};
-		000000000000000000000024 /* Tests */ = {
-			isa = PBXFileSystemSynchronizedRootGroup;
-			path = Tests;
-			sourceTree = "<group>";
-		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXGroup section */
@@ -119,7 +114,6 @@
 				000000000000000000000021 /* Shared */,
 				000000000000000000000022 /* Resources */,
 				000000000000000000000023 /* MockData */,
-				000000000000000000000024 /* Tests */,
 				000000000000000000000005 /* Products */,
 			);
 			sourceTree = "<group>";

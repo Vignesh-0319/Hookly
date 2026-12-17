@@ -2,11 +2,9 @@
 
 Hookly is a SwiftUI demo for creating product ads, reviewing a budget and managing campaigns. It runs locally without Facebook credentials or real charges.
 
-## Run and test
+## Run
 
 Open `Hookly.xcodeproj` in Xcode, choose **HooklyApp** and run on an iPhone or simulator with iOS 17 or later. For a physical device, select your development team in Signing & Capabilities. Use an iPhone to check live camera capture.
-
-Run `swift test` at the repository root on macOS to exercise the shared logic. The tests include a saved draft and a paid campaign from the previous layout to verify that reopening a campaign preserves its receipt.
 
 ## Find the code
 
@@ -19,7 +17,6 @@ Run `swift test` at the repository root on macOS to exercise the shared logic. T
 | `Shared` | Reusable components, preview audio state, colors, typography and display formatting |
 | `Resources` | Image catalog and bundled audio tracks |
 | `MockData` | Demo accounts, sample ads, music metadata, analytics and the simulated campaign service |
-| `Tests` | Model, service, view model and end-to-end business logic tests with test-only fixtures |
 
 Start in `App/RootView.swift` for sign-in and `App/MainTabView.swift` for Home, Meta ads and My ads. To follow ad creation, open `Features/AdCreation/Views/AdComposerView.swift` and its view models. Preview and checkout live in `Features/AdPreview`. Saved and submitted campaigns appear in `Features/MyAds`.
 
