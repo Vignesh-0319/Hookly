@@ -123,7 +123,7 @@ private struct CampaignDetailView: View {
   @State private var creative = false
   @State private var review = false
   private var record: CampaignRecord? {
-    model.selectedCampaign?.campaign.id == id ? model.selectedCampaign : nil
+    model.campaign(withID: id)
   }
   private var status: CampaignManagementViewModel.Status { record?.managementStatus ?? .failed }
   private var message: (String, String) {
@@ -239,7 +239,7 @@ private struct CampaignDetailView: View {
             }.adScreen()
           }
       }
-    }.adScreen().onAppear { model.selectedCampaignID = id }
+    }.adScreen()
   }
 
   private func perform(_ action: CampaignManagementViewModel.Action) {

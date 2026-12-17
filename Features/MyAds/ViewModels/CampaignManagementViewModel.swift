@@ -8,7 +8,6 @@ final class CampaignManagementViewModel {
 
     private let service: DemoCampaignService
     var filter: Status?
-    var selectedCampaignID: UUID?
 
     init(service: DemoCampaignService) {
         self.service = service
@@ -20,17 +19,13 @@ final class CampaignManagementViewModel {
         filter == nil || filter == .failed ? service.accountErrors : []
     }
 
-    func reopenForReview(_ draftID: UUID, in composer: AdComposerViewModel) throws {
-        try composer.reopen(draftID)
-    }
-
     var visibleCampaigns: [CampaignRecord] {
         guard let filter else { return service.campaignRecords }
         return service.campaignRecords.filter { $0.managementStatus == filter }
     }
 
-    var selectedCampaign: CampaignRecord? {
-        service.campaignRecords.first { $0.campaign.id == selectedCampaignID }
+    func campaign(withID id: UUID) -> CampaignRecord? {
+        service.campaignRecords.first { $0.campaign.id == id }
     }
 
     func count(for status: Status) -> Int {

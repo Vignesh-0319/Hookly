@@ -3,63 +3,30 @@ import Observation
 
 @MainActor @Observable
 final class AdComposerViewModel {
-    var draft: AdDraft {
-        didSet {
-            if draft.id != oldValue.id || draft.caption != oldValue.caption || draft.productName != oldValue.productName {
-                generationID = nil
-            }
-        }
-    }
-    var isGenerating: Bool { generationID != nil }
-    var message: String?
+    var draft: AdDraft
     var focusedPhotoID: UUID?
-    private var generationID: UUID?
-    private let saveDraft: (AdDraft) throws -> Void
-    private let loadDraft: (UUID) throws -> AdDraft
-    private let available: () -> Bool
-    private let generate: (String) async throws -> String
+    private let service: DemoCampaignService
 
-    init(draft: AdDraft = AdDraft(), saveDraft: @escaping (AdDraft) throws -> Void,
-         loadDraft: @escaping (UUID) throws -> AdDraft,
-         available: @escaping () -> Bool, generate: @escaping (String) async throws -> String) {
-        self.draft = Self.restored(draft)
-        self.saveDraft = saveDraft
-        self.loadDraft = loadDraft
-        self.available = available
-        self.generate = generate
+    init(draft: AdDraft, service: DemoCampaignService) {
+        self.service = service
+        self.draft = draft
         focusedPhotoID = draft.photos.first?.id
+
+        // A saved draft can't resume an interrupted video render.
+        if case .rendering = draft.videoSettings?.renderState {
+            self.draft.videoSettings?.invalidateRender()
+        }
     }
 
-    convenience init(draft: AdDraft = AdDraft(), service: DemoCampaignService,
-                     available: @escaping () -> Bool, generate: @escaping (String) async throws -> String) {
-        self.init(draft: draft, saveDraft: service.saveDraft, loadDraft: service.loadDraft,
-                  available: available, generate: generate)
+    func generateCaption() -> Bool {
+        let name = draft.productName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return false }
+        draft.caption = CaptionService.generate(for: name)
+        return true
     }
 
-    var generatorAvailable: Bool { available() }
-    private var name: String { draft.productName.trimmingCharacters(in: .whitespacesAndNewlines) }
-    var canGenerate: Bool { generatorAvailable && !name.isEmpty && !isGenerating }
-    var canPreview: Bool { draft.canPreview }
-
-    func generateCaption() async {
-        guard canGenerate else { return }
-        let request = UUID()
-        let input = name
-        generationID = request
-        message = nil
-        // An edit or reopen clears the request ID, so a late result cannot overwrite the draft.
-        defer {
-            if generationID == request { generationID = nil }
-        }
-        do {
-            let value = try await generate(input).trimmingCharacters(in: .whitespacesAndNewlines)
-            guard generationID == request, !Task.isCancelled else { return }
-            if value.isEmpty { message = "No caption returned. Try again or write your own." }
-            else { draft.caption = value }
-        } catch {
-            guard generationID == request, !Task.isCancelled else { return }
-            message = "Couldn’t generate a caption. You can still write your own."
-        }
+    func save() throws {
+        try service.saveDraft(draft)
     }
 
     func add(_ photo: DraftPhoto) throws {
@@ -109,22 +76,5 @@ final class AdComposerViewModel {
     func applyBackgroundToAll() throws {
         guard let id = focusedPhotoID else { throw AdDraft.EditError.missingPhoto }
         try draft.applyBackgroundToAll(from: id)
-    }
-
-    private static func restored(_ draft: AdDraft) -> AdDraft {
-        var draft = draft
-        if case .rendering = draft.videoSettings?.renderState {
-            draft.videoSettings?.invalidateRender()
-        }
-        return draft
-    }
-
-    func save() throws { try saveDraft(draft) }
-    func reopen(_ id: UUID) throws {
-        let saved = try loadDraft(id)
-        generationID = nil
-        draft = Self.restored(saved)
-        focusedPhotoID = saved.photos.first?.id
-        message = nil
     }
 }

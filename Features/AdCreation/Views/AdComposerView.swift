@@ -26,9 +26,7 @@ struct AdComposerView: View {
     var input = draft
     let fresh = draft.photos.isEmpty
     if input.location == nil { input.location = "Across India" }
-    let model = AdComposerViewModel(
-      draft: input, service: service, available: { true },
-      generate: CaptionService.generate)
+    let model = AdComposerViewModel(draft: input, service: service)
     let editor = VideoEditorViewModel(composer: model)
     if let idea { editor.applyInspiration(idea) }
     _composer = State(initialValue: model)
@@ -123,9 +121,7 @@ struct AdComposerView: View {
         HStack {
           Button("Edit photos") { step = .edit }.buttonStyle(AdButton.chip(expand: false))
           Button("Generate caption") {
-            if composer.canGenerate {
-              Task { await composer.generateCaption() }
-            } else {
+            if !composer.generateCaption() {
               problem = "Enter a product name first."
             }
           }.buttonStyle(AdButton.chip(expand: false))
@@ -144,8 +140,8 @@ struct AdComposerView: View {
     }
     VStack(spacing: 6) {
       Button("Preview Facebook ad") { preview = true }.buttonStyle(AdButton()).disabled(
-        !composer.canPreview)
-      if !composer.canPreview {
+        !draft.canPreview)
+      if !draft.canPreview {
         Text("Complete the required fields to preview.").font(.caption).foregroundStyle(
           Color.adMuted)
       }
