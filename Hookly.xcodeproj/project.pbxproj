@@ -11,20 +11,99 @@
 		000000000000000000000011 /* Hookly.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Hookly.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		000000000000000000000052 /* Exceptions for "App" folder in "Hookly" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				HooklyApp.swift,
+				MainTabView.swift,
+				RootView.swift,
+			);
+			target = 000000000000000000000006 /* Hookly */;
+		};
+		000000000000000000000044 /* Exceptions for "Features" folder in "Hookly" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				AdCreation/Views/AdComposerView.swift,
+				AdCreation/Views/AdPhotoGallery.swift,
+				AdCreation/Views/CameraView.swift,
+				AdCreation/Views/DeviceThumbnail.swift,
+				AdCreation/Views/PhotoEditor.swift,
+				AdCreation/Views/SetupFields.swift,
+				AdPreview/Views/AdPreviewView.swift,
+				AdPreview/Views/CheckoutView.swift,
+				Analytics/Views/AnalyticsView.swift,
+				Authentication/Views/AccountSelectionView.swift,
+				Authentication/Views/SignInView.swift,
+				Home/Views/HomeView.swift,
+				MetaAds/Views/DiscoverView.swift,
+				MyAds/Views/MyAdsView.swift,
+				Profile/Views/ProfileView.swift,
+				VideoEditor/Views/VideoTools.swift,
+			);
+			target = 000000000000000000000006 /* Hookly */;
+		};
+		000000000000000000000060 /* Exceptions for "Services" folder in "Hookly" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Media/AudioService.swift,
+				Media/CameraService.swift,
+				Media/PhotoLibraryService.swift,
+				Media/PhotoStorageService.swift,
+				Media/WhiteBackdrop.swift,
+			);
+			target = 000000000000000000000006 /* Hookly */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
 /* Begin PBXFileSystemSynchronizedRootGroup section */
+		000000000000000000000012 /* App */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				000000000000000000000052 /* Exceptions for "App" folder in "Hookly" target */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
 		000000000000000000000003 /* Models */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = Models;
 			sourceTree = "<group>";
 		};
-		000000000000000000000004 /* ViewModel */ = {
+		000000000000000000000004 /* Features */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
-			path = ViewModel;
+			exceptions = (
+				000000000000000000000044 /* Exceptions for "Features" folder in "Hookly" target */,
+			);
+			path = Features;
 			sourceTree = "<group>";
 		};
-		000000000000000000000012 /* HooklyApp */ = {
+		000000000000000000000020 /* Services */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
-			path = HooklyApp;
+			exceptions = (
+				000000000000000000000060 /* Exceptions for "Services" folder in "Hookly" target */,
+			);
+			path = Services;
+			sourceTree = "<group>";
+		};
+		000000000000000000000021 /* Shared */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Shared;
+			sourceTree = "<group>";
+		};
+		000000000000000000000022 /* Resources */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Resources;
+			sourceTree = "<group>";
+		};
+		000000000000000000000023 /* MockData */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = MockData;
+			sourceTree = "<group>";
+		};
+		000000000000000000000024 /* Tests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Tests;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -33,9 +112,14 @@
 		000000000000000000000002 = {
 			isa = PBXGroup;
 			children = (
+				000000000000000000000012 /* App */,
 				000000000000000000000003 /* Models */,
-				000000000000000000000004 /* ViewModel */,
-				000000000000000000000012 /* HooklyApp */,
+				000000000000000000000004 /* Features */,
+				000000000000000000000020 /* Services */,
+				000000000000000000000021 /* Shared */,
+				000000000000000000000022 /* Resources */,
+				000000000000000000000023 /* MockData */,
+				000000000000000000000024 /* Tests */,
 				000000000000000000000005 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -63,8 +147,11 @@
 			dependencies = (
 			);
 			fileSystemSynchronizedGroups = (
+				000000000000000000000012 /* App */,
 				000000000000000000000003 /* Models */,
-				000000000000000000000004 /* ViewModel */,
+				000000000000000000000004 /* Features */,
+				000000000000000000000020 /* Services */,
+				000000000000000000000023 /* MockData */,
 			);
 			name = Hookly;
 			productName = Hookly;
@@ -83,9 +170,13 @@
 			dependencies = (
 			);
 			fileSystemSynchronizedGroups = (
+				000000000000000000000012 /* App */,
 				000000000000000000000003 /* Models */,
-				000000000000000000000004 /* ViewModel */,
-				000000000000000000000012 /* HooklyApp */,
+				000000000000000000000004 /* Features */,
+				000000000000000000000020 /* Services */,
+				000000000000000000000021 /* Shared */,
+				000000000000000000000022 /* Resources */,
+				000000000000000000000023 /* MockData */,
 			);
 			name = HooklyApp;
 			productName = Hookly;
